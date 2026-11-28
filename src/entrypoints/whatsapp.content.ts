@@ -22,6 +22,7 @@ import { createAudioTap } from '../whatsapp-web/audio-probe';
 import { createDebuggerCamera } from '../extension/debugger-camera';
 import { createSettingsStore } from '../extension/settings';
 import { setAvatarsHidden } from '../whatsapp-web/avatars';
+import { hideFloatingControls } from '../whatsapp-web/overlays';
 import { createRecordPanel, type CreateResult } from '../ui/record-panel';
 import { keepInChatHeader } from '../whatsapp-web/chat-header';
 import { createChatsPage } from '../whatsapp-web/chats-page';
@@ -92,7 +93,17 @@ export default defineContentScript({
     });
 
     // Captures also while the tab is in the background (see docs/adr/0004).
-    const camera = createDebuggerCamera({ hideOwnUi: () => panel.hide() });
+    // While each picture is taken: the extension's own UI and the controls WhatsApp Web floats over the chat area.
+    const camera = createDebuggerCamera({
+      hideOwnUi: () => {
+        const showPanel = panel.hide();
+        const showControls = hideFloatingControls(document);
+        return () => {
+          showControls();
+          showPanel();
+        };
+      },
+    });
     const recorder = createChatRecorder({ page, camera });
 
     createSettingsStore().watch((settings) => setAvatarsHidden(document, settings.hideAvatars));
