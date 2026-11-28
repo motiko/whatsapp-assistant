@@ -14,6 +14,7 @@ import {
   type PreviewReport,
   type TranslationReport,
   type VoiceReport,
+  type OtherChatOpened,
   type SameChatRequest,
 } from '../extension/messages';
 import type { ReportAnswer } from '../core/translation/translation-bot';
@@ -115,8 +116,8 @@ export default defineContentScript({
       debug,
       page: chats,
       settings: () => settings,
-      async report(chatName, messages) {
-        const report: TranslationReport = { type: 'translation/report', chatName, messages };
+      async report(chatName, messages, context) {
+        const report: TranslationReport = { type: 'translation/report', chatName, messages, ...(context?.unread ? { unread: context.unread } : {}) };
         const answer = (await chrome.runtime.sendMessage(report)) as ({ ok?: boolean; error?: string } & ReportAnswer) | undefined;
         if (!answer?.ok) throw new Error(`the Translation Bot did not take the messages: ${answer?.error ?? 'no answer'}`);
         return answer.wantAudio ? { wantAudio: answer.wantAudio } : {};
@@ -133,6 +134,11 @@ export default defineContentScript({
         };
         const answer = (await chrome.runtime.sendMessage(report)) as { ok?: boolean; error?: string } | undefined;
         if (!answer?.ok) throw new Error(`the Translation Bot did not take the voice note: ${answer?.error ?? 'no answer'}`);
+      },
+      async otherChatOpened(chatName, loadedIds) {
+        const request: OtherChatOpened = { type: 'translation/other-chat', chatName, loadedIds };
+        const answer = (await chrome.runtime.sendMessage(request)) as { ok?: boolean; error?: string } | undefined;
+        if (!answer?.ok) throw new Error(`the Translation Bot did not answer: ${answer?.error ?? 'no answer'}`);
       },
       async sameChat(chatName, loadedIds) {
         const request: SameChatRequest = { type: 'translation/same-chat', chatName, loadedIds };

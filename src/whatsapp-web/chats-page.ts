@@ -102,6 +102,9 @@ export function createChatsPage(doc: Document, options: ChatsPageOptions = {}): 
       const scroller = messageScroller(doc);
       return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= newestSlackPx;
     },
+    loadedMessageIds() {
+      return messageElements(doc).map((element) => element.getAttribute('data-id')!);
+    },
     async readMessages() {
       const buttons = messageElements(doc)
         .slice(-readMoreNewest)

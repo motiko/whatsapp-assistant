@@ -124,6 +124,12 @@ export interface TranslationStore {
   /** Whether the user was told that a Chat of this name shows none of its known messages (told once, until it does again). */
   mismatchTold(chatName: string): Promise<boolean>;
   setMismatchTold(chatName: string, told: boolean): Promise<void>;
+  /**
+   * The Translated Chat `from` is called `to` in WhatsApp Web now: renames it
+   * in the settings and moves what is kept about it (seen messages, messages
+   * forwarded from the Chat list, Telegram messages linked with it).
+   */
+  renameChat(from: string, to: string): Promise<void>;
 }
 
 /** A voice note's Telegram status message, to be edited into its translation once its audio comes. */
@@ -195,6 +201,26 @@ export function createTranslationStore(area: StorageArea): TranslationStore {
       const stored = await read(keys.mismatchTold);
       const others = (Array.isArray(stored) ? stored : []).filter((name): name is string => typeof name === 'string' && name !== chatName);
       await area.set({ [keys.mismatchTold]: told ? [...others, chatName] : others });
+    },
+    async renameChat(from, to) {
+      const stored = await area.get(Object.values(keys));
+      const settings = readSettings(stored[keys.settings]);
+      const move = (record: Record<string, unknown>) => {
+        if (from in record) record[to] = record[from];
+        delete record[from];
+        return record;
+      };
+      const links = readRecord(stored[keys.links]);
+      for (const [id, name] of Object.entries(links)) if (name === from) links[id] = to;
+      const told = Array.isArray(stored[keys.mismatchTold]) ? (stored[keys.mismatchTold] as unknown[]) : [];
+      await area.set({
+        [keys.settings]: { ...settings, chats: settings.chats.map((chat) => (chat.name === from ? { ...chat, name: to } : chat)) },
+        [keys.seen]: move(readSeen(stored[keys.seen])),
+        [keys.listForwarded]: move(readRecord(stored[keys.listForwarded])),
+        [keys.links]: links,
+        [keys.mismatchTold]: told.map((name) => (name === from ? to : name)),
+        ...(stored[keys.lastChat] === from ? { [keys.lastChat]: to } : {}),
+      });
     },
     async chatOfMessage(messageId) {
       const name = readRecord(await read(keys.links))[String(messageId)];

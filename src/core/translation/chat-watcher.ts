@@ -22,6 +22,8 @@ export interface ChatsPage {
   atNewest(): boolean;
   /** Expands the newest messages cut short behind "Read more", then reads every loaded message of the open Chat, in page order. */
   readMessages(): Promise<LoadedMessage[]>;
+  /** The ids of the open Chat's loaded messages, in page order, read without touching the page. */
+  loadedMessageIds(): string[];
   /** Types `text` into the open Chat's message box and sends it. */
   sendMessage(text: string): Promise<SendOutcome>;
   /**
@@ -54,6 +56,12 @@ export interface ListPreview {
   sender?: string;
 }
 
+/** What the Chat Watcher knows about a report besides its messages. */
+export interface ReportContext {
+  /** The Chat was opened for its news: its Chat list row's unread count just before. */
+  unread?: number;
+}
+
 export interface ChatWatcherOptions {
   page: ChatsPage;
   /** The current settings (read fresh on every check). */
@@ -62,7 +70,7 @@ export interface ChatWatcherOptions {
    * Hands a Translated Chat's loaded messages to the Translation Bot, which
    * forwards the new ones; it may answer with voice notes whose audio it wants.
    */
-  report(chatName: string, messages: LoadedMessage[]): Promise<ReportAnswer | void>;
+  report(chatName: string, messages: LoadedMessage[], context?: ReportContext): Promise<ReportAnswer | void>;
   /**
    * Whether the open Chat, with these loaded message ids, is the Translated
    * Chat `chatName` (shows a message known from it). Asked before sending:
@@ -77,6 +85,13 @@ export interface ChatWatcherOptions {
    * which tells the same message seen again from a new one with the same text.
    */
   reportPreview(chatName: string, preview: ListPreview, unreadCount: number): Promise<void>;
+  /**
+   * A Chat that is not a Translated Chat was opened (by the user), showing
+   * these message ids: if they are known from a Translated Chat, that Chat
+   * was renamed in WhatsApp, and the Translation Bot follows it. Asked once
+   * per Chat opened.
+   */
+  otherChatOpened?(chatName: string, loadedIds: string[]): Promise<void>;
   /**
    * Why WhatsApp Web must not be touched right now (a Chat Record is being
    * made), or undefined. While busy, checks do nothing and sends fail.
@@ -153,6 +168,8 @@ export function createChatWatcher(options: ChatWatcherOptions): ChatWatcher {
   const pending = new Set<string>();
   /** When opening each Chat last failed. */
   const openFailedAt = new Map<string, number>();
+  /** The last open Chat that is not a Translated Chat whose messages were checked against the Translated Chats'. */
+  let otherChecked: string | undefined;
 
   let queue: Promise<unknown> = Promise.resolve();
   let checkQueued = false;
@@ -200,6 +217,13 @@ export function createChatWatcher(options: ChatWatcherOptions): ChatWatcher {
       else pending.add(name);
     }
     if (open) pending.delete(open);
+    if (open && !chatNames.includes(open) && open !== otherChecked && options.otherChatOpened) {
+      const ids = page.loadedMessageIds();
+      if (ids.length > 0) {
+        otherChecked = open;
+        await options.otherChatOpened(open, ids).catch(logError);
+      }
+    }
     for (const { name, preview, count } of fromRows) {
       try {
         await options.reportPreview(name, preview, count);
@@ -215,8 +239,9 @@ export function createChatWatcher(options: ChatWatcherOptions): ChatWatcher {
     for (const name of withNews) {
       const failedAt = openFailedAt.get(name);
       if (failedAt !== undefined && now() - failedAt < retryOpenMs) continue;
+      const unread = unreadCount(rows.get(name) ?? { text: '', unread: false });
       try {
-        debug('opening a Chat with news', { chat: name });
+        debug('opening a Chat with news', { chat: name, unread });
         await page.openChat(name);
         openFailedAt.delete(name);
         pending.delete(name);
@@ -226,13 +251,13 @@ export function createChatWatcher(options: ChatWatcherOptions): ChatWatcher {
         continue;
       }
       if (open) lastReports.delete(open);
-      await reportOpen(name);
+      await reportOpen(name, unread > 0 ? { unread } : undefined);
       return; // One switch per check: Chats still pending are opened on the next ones.
     }
   }
 
   /** Reports the open Chat's messages, if they show its newest messages and changed since the last report. */
-  async function reportOpen(chatName: string): Promise<void> {
+  async function reportOpen(chatName: string, context?: ReportContext): Promise<void> {
     // Scrolled up, the newest messages may not be loaded; older ones must not count as new.
     if (!page.atNewest()) {
       note('newest', 'not reporting: the Chat is scrolled up, away from its newest messages', { chat: chatName });
@@ -252,7 +277,7 @@ export function createChatWatcher(options: ChatWatcherOptions): ChatWatcher {
     }));
     let answer: ReportAnswer | void;
     try {
-      answer = await options.report(chatName, messages);
+      answer = context ? await options.report(chatName, messages, context) : await options.report(chatName, messages);
     } catch (error) {
       debug('report failed', { chat: chatName, error: errorText(error) });
       throw error;

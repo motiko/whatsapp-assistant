@@ -107,7 +107,15 @@ export function serveTranslation(): void {
     switch (message.type) {
       case 'translation/report': {
         if (sender.frameId !== 0 || !sender.url?.startsWith(whatsAppWeb)) return { ok: false, error: 'not from WhatsApp Web' };
-        return { ok: true, ...(await bot.reportLoaded(message.chatName, readMessages(message.messages))) };
+        const unread = typeof message.unread === 'number' && message.unread > 0 ? message.unread : undefined;
+        return { ok: true, ...(await bot.reportLoaded(message.chatName, readMessages(message.messages), unread ? { unread } : {})) };
+      }
+      case 'translation/other-chat': {
+        if (sender.frameId !== 0 || !sender.url?.startsWith(whatsAppWeb)) return { ok: false, error: 'not from WhatsApp Web' };
+        if (typeof message.chatName !== 'string' || !message.chatName.trim() || !Array.isArray(message.loadedIds)) return { ok: false, error: 'malformed' };
+        const ids = message.loadedIds.filter((id: unknown): id is string => typeof id === 'string');
+        await bot.otherChatOpened(message.chatName.trim(), ids);
+        return { ok: true };
       }
       case 'translation/same-chat': {
         if (sender.frameId !== 0 || !sender.url?.startsWith(whatsAppWeb)) return { ok: false, error: 'not from WhatsApp Web' };

@@ -49,6 +49,19 @@ export interface TranslationReport {
   type: 'translation/report';
   chatName: string;
   messages: LoadedMessage[];
+  /** The Chat was opened for its news: its Chat list row's unread count just before. */
+  unread?: number;
+}
+
+/**
+ * WhatsApp Web content script → background: the user opened a Chat that is
+ * not a Translated Chat; its loaded message ids, to tell whether it is one
+ * renamed in WhatsApp. Answered `{ ok: true }`.
+ */
+export interface OtherChatOpened {
+  type: 'translation/other-chat';
+  chatName: string;
+  loadedIds: string[];
 }
 
 /** WhatsApp Web content script → background: a new message read from a Chat list row; answered `{ ok: true }`. */
@@ -109,7 +122,7 @@ export interface ChatListAnswer {
   open?: string;
 }
 
-export type ToBackground = TranslationReport | PreviewReport | VoiceReport | SameChatRequest | StartPairingRequest | WakeBotRequest;
+export type ToBackground = TranslationReport | OtherChatOpened | PreviewReport | VoiceReport | SameChatRequest | StartPairingRequest | WakeBotRequest;
 /** Options page → WhatsApp Web content script: answered with `diagnosePage`'s masked report. */
 export interface DiagnoseRequest {
   type: 'translation/diagnose';
@@ -122,7 +135,7 @@ export interface DiagnoseVoiceRequest {
 
 export type ToWhatsAppTab = SendToChatRequest | ChatListRequest | DiagnoseRequest | DiagnoseVoiceRequest;
 
-const translationTypes = ['translation/report', 'translation/preview', 'translation/voice', 'translation/same-chat', 'translation/start-pairing', 'translation/wake'];
+const translationTypes = ['translation/report', 'translation/other-chat', 'translation/preview', 'translation/voice', 'translation/same-chat', 'translation/start-pairing', 'translation/wake'];
 const whatsAppTabTypes = ['translation/send', 'translation/chat-list', 'translation/diagnose', 'translation/diagnose-voice'];
 
 export function isToBackground(message: unknown): message is ToBackground {

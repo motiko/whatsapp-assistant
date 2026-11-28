@@ -868,3 +868,84 @@ describe('voice notes in a Translated Chat', () => {
     expect(tg.texts()).toHaveLength(1);
   });
 });
+
+describe('a Chat first seen with unread messages', () => {
+  const incoming = (id: string, text: string): LoadedMessage => ({ id, direction: 'in', text });
+
+  test('forwards the unread ones; the rest is history', async () => {
+    const { bot, tg, store } = setup();
+
+    await bot.reportLoaded('Anna', [incoming('a', 'Alt'), { id: 'o', direction: 'out', text: 'Ok' }, incoming('b', 'Neu 1'), incoming('c', 'Neu 2')], {
+      unread: 2,
+    });
+
+    expect(tg.to(ownChat)).toEqual(['💬 <b>Anna</b>\n[en] Neu 1', '💬 <b>Anna</b>\n[en] Neu 2']);
+    expect(await store.seen('Anna')).toEqual(['a', 'o', 'b', 'c']);
+  });
+
+  test('when every loaded message was unread, they are forwarded and the Chat is known from then on', async () => {
+    const { bot, tg } = setup();
+
+    await bot.reportLoaded('Anna', [incoming('a', 'Hallo')], { unread: 3 });
+    await bot.reportLoaded('Anna', [incoming('a', 'Hallo'), incoming('b', 'Bist du da?')]);
+
+    expect(tg.to(ownChat)).toEqual(['💬 <b>Anna</b>\n[en] Hallo', '💬 <b>Anna</b>\n[en] Bist du da?']);
+  });
+
+  test('an unread message already forwarded from the Chat list is not forwarded again', async () => {
+    const { bot, tg } = setup();
+
+    await bot.reportPreview('Anna', { text: 'Neu' }, 1);
+    await bot.reportLoaded('Anna', [incoming('a', 'Alt'), incoming('b', 'Neu')], { unread: 1 });
+
+    expect(tg.to(ownChat)).toEqual(['💬 <b>Anna</b>\n[en] Neu']);
+  });
+});
+
+describe('a Translated Chat renamed in WhatsApp', () => {
+  const chats = [
+    { name: 'Anna', contactLanguage: 'de' },
+    { name: 'Ben', contactLanguage: 'fr' },
+  ];
+  const incoming = (id: string, text: string): LoadedMessage => ({ id, direction: 'in', text });
+
+  test('is recognised by its messages when opened under its new name, followed, and the user told', async () => {
+    const { bot, tg, store, whatsapp } = setup({ settings: { chats } });
+    await bot.reportLoaded('Anna', [incoming('a', 'Hallo')]);
+    await bot.reportLoaded('Anna', [incoming('a', 'Hallo'), incoming('b', 'Wie geht’s?')]);
+
+    await bot.otherChatOpened('Anna B.', ['a', 'b', 'c']);
+
+    expect((await store.settings()).chats).toEqual([
+      { name: 'Anna B.', contactLanguage: 'de' },
+      { name: 'Ben', contactLanguage: 'fr' },
+    ]);
+    expect(tg.to(ownChat).at(-1)).toContain('<b>Anna</b> is called <b>Anna B.</b> in WhatsApp now');
+    // Its known messages came along: its new ones are forwarded, not taken as history.
+    await bot.reportLoaded('Anna B.', [incoming('a', 'Hallo'), incoming('b', 'Wie geht’s?'), incoming('c', 'Hallo?')]);
+    expect(tg.to(ownChat).at(-1)).toBe('💬 <b>Anna B.</b>\n[en] Hallo?');
+    // Swipe-replies to messages forwarded under the old name go to it under the new one.
+    await bot.handleUpdate(textFrom(ownChat, 'Gut, danke', undefined, tg.idOf('Wie geht')));
+    expect(whatsapp.sent).toEqual([{ chatName: 'Anna B.', text: '[de] Gut, danke' }]);
+  });
+
+  test('a Chat showing none of the known messages is left alone', async () => {
+    const { bot, tg, store } = setup({ settings: { chats } });
+    await bot.reportLoaded('Anna', [incoming('a', 'Hallo')]);
+
+    await bot.otherChatOpened('Carl', ['x', 'y']);
+
+    expect((await store.settings()).chats.map((chat) => chat.name)).toEqual(['Anna', 'Ben']);
+    expect(tg.texts()).toEqual([]);
+  });
+
+  test('a Chat showing messages known from two Translated Chats (a group forward, say) is left alone', async () => {
+    const { bot, store } = setup({ settings: { chats } });
+    await bot.reportLoaded('Anna', [incoming('a', 'Hallo')]);
+    await bot.reportLoaded('Ben', [incoming('b', 'Salut')]);
+
+    await bot.otherChatOpened('Carl', ['a', 'b']);
+
+    expect((await store.settings()).chats.map((chat) => chat.name)).toEqual(['Anna', 'Ben']);
+  });
+});

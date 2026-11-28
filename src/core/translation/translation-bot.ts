@@ -1,7 +1,7 @@
 import { maskId, type DebugLogger } from './debug-log';
 import { languageName, sameLanguage } from './languages';
-import type { ListPreview } from './chat-watcher';
-import { newIncomingMessages, type LoadedMessage } from './new-messages';
+import type { ListPreview, ReportContext } from './chat-watcher';
+import { maxForwardedAtOnce, newIncomingMessages, type LoadedMessage } from './new-messages';
 import { sameText } from './text';
 import type { Pairing, TranslatedChat, TranslationSettings, TranslationStore } from './store';
 import { escapeHtml, type Telegram, type TelegramMessage, type TelegramUpdate } from './telegram';
@@ -59,8 +59,10 @@ export interface TranslationBot {
    * The messages loaded in the Chat named `chatName` (page order); forwards
    * the new incoming ones. A new voice note is forwarded as a status message
    * first: its audio is asked for in the answer, and comes with `reportVoice`.
+   * On the first report of a Chat its messages are history, except the
+   * newest incoming ones `context.unread` counts (they were unread).
    */
-  reportLoaded(chatName: string, messages: readonly LoadedMessage[]): Promise<ReportAnswer>;
+  reportLoaded(chatName: string, messages: readonly LoadedMessage[], context?: ReportContext): Promise<ReportAnswer>;
   /** The audio of a voice note `reportLoaded` asked for (or why it couldn't be had): transcribed, translated, forwarded. */
   reportVoice(chatName: string, messageId: string, result: VoiceAudio): Promise<void>;
   /**
@@ -76,6 +78,13 @@ export interface TranslationBot {
    * again when the Chat is opened later and its messages are reported.
    */
   reportPreview(chatName: string, preview: ListPreview, unreadCount: number): Promise<void>;
+  /**
+   * The user opened `chatName`, which is not a Translated Chat, showing
+   * `loadedIds`. If those are known from one Translated Chat (and from no
+   * other), it is that Chat renamed in WhatsApp: it is renamed in the
+   * settings too, and the user told in Telegram.
+   */
+  otherChatOpened(chatName: string, loadedIds: readonly string[]): Promise<void>;
   /** Starts linking a Telegram chat: returns the code to send to the bot. */
   startPairing(): Promise<Pairing>;
 }
@@ -374,7 +383,7 @@ export function createTranslationBot(deps: TranslationBotDeps): TranslationBot {
     await store.setLastChat(chatName);
   }
 
-  async function reportLoaded(chatName: string, messages: readonly LoadedMessage[]): Promise<ReportAnswer> {
+  async function reportLoaded(chatName: string, messages: readonly LoadedMessage[], context: ReportContext = {}): Promise<ReportAnswer> {
     const settings = await store.settings();
     const ignored = ignoredWhy(settings, chatName);
     if (ignored) {
@@ -383,7 +392,8 @@ export function createTranslationBot(deps: TranslationBotDeps): TranslationBot {
     }
     let mismatch = false;
     const fresh = await locked(async () => {
-      const seen = await store.seen(chatName);
+      let seen = await store.seen(chatName);
+      let first = false;
       const loadedIds = messages.map((message) => message.id);
       // An empty list was stored by reports that read no messages (a page the extension couldn't read):
       // it sets nothing aside, so it counts as not seen yet.
@@ -394,15 +404,29 @@ export function createTranslationBot(deps: TranslationBotDeps): TranslationBot {
           debug('first report of this Chat has no messages yet; waiting for one that has', { chat: chatName });
           return [];
         }
-        // First sight of this Chat since it was chosen: its history is not forwarded
-        // (messages forwarded from the Chat list are part of it now).
-        await store.setSeen(chatName, loadedIds);
-        await store.setListForwarded(chatName, []);
-        debug('first report of this Chat: its messages so far are history, not forwarded', { chat: chatName, messages: loadedIds.length });
-        return [];
+        // First sight of this Chat since it was chosen: its history is not forwarded, but the
+        // messages that were unread when it was opened are (a Chat added, or renamed and added
+        // again, while messages waited in it).
+        const unread = Math.min(Math.max(0, Math.floor(context.unread ?? 0)), maxForwardedAtOnce);
+        const unreadIds = new Set(unread > 0 ? messages.filter((message) => message.direction === 'in').slice(-unread).map((message) => message.id) : []);
+        const history = loadedIds.filter((id) => !unreadIds.has(id));
+        await store.setSeen(chatName, history);
+        if (unreadIds.size === 0) {
+          // Messages forwarded from the Chat list are part of the history now.
+          await store.setListForwarded(chatName, []);
+          debug('first report of this Chat: its messages so far are history, not forwarded', { chat: chatName, messages: loadedIds.length });
+          return [];
+        }
+        debug('first report of this Chat: its messages so far are history, except the unread ones', {
+          chat: chatName,
+          messages: loadedIds.length,
+          unread: unreadIds.size,
+        });
+        seen = history;
+        first = true;
       }
       const known = new Set(seen);
-      if (loadedIds.length > 0 && !loadedIds.some((id) => known.has(id))) {
+      if (!first && loadedIds.length > 0 && !loadedIds.some((id) => known.has(id))) {
         // None of the messages known from this Chat: another Chat with its name, or so many new messages
         // that the known ones are no longer loaded. Nothing is forwarded until it shows a known one again.
         debug('not the known Chat: none of its known messages is shown; nothing forwarded', { chat: chatName, loaded: loadedIds.length });
@@ -598,12 +622,34 @@ export function createTranslationBot(deps: TranslationBotDeps): TranslationBot {
     await deps.telegram(settings.telegramToken).sendMessage(settings.telegramChatId, text).catch(logError);
   }
 
+  async function otherChatOpened(chatName: string, loadedIds: readonly string[]): Promise<void> {
+    const renamed = await locked(async () => {
+      const settings = await store.settings();
+      if (!settings.enabled || settings.chats.some((chat) => chat.name === chatName)) return undefined;
+      const loaded = new Set(loadedIds);
+      const matches: string[] = [];
+      for (const chat of settings.chats) {
+        if (((await store.seen(chat.name)) ?? []).some((id) => loaded.has(id))) matches.push(chat.name);
+      }
+      const [from] = matches;
+      if (matches.length !== 1 || from === undefined) return undefined;
+      await store.renameChat(from, chatName);
+      return { from, settings };
+    });
+    if (!renamed) return;
+    debug('a Translated Chat was renamed in WhatsApp; following it', { from: renamed.from, to: chatName });
+    const { settings } = renamed;
+    if (!settings.telegramToken || !settings.telegramChatId) return;
+    const text = `✏️ <b>${escapeHtml(renamed.from)}</b> is called <b>${escapeHtml(chatName)}</b> in WhatsApp now. It is translated under its new name.`;
+    await deps.telegram(settings.telegramToken).sendMessage(settings.telegramChatId, text).catch(logError);
+  }
+
   async function sameChat(chatName: string, loadedIds: readonly string[]): Promise<boolean> {
     const seen = await store.seen(chatName);
     return !seen || seen.length === 0 || loadedIds.some((id) => seen.includes(id));
   }
 
-  return { handleUpdate, reportLoaded, reportVoice, reportPreview, sameChat, startPairing };
+  return { handleUpdate, reportLoaded, reportVoice, reportPreview, otherChatOpened, sameChat, startPairing };
 }
 
 const helpText = [

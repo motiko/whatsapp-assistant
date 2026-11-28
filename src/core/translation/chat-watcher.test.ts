@@ -30,6 +30,7 @@ function fakeChats(open: string | undefined) {
     async readMessages() {
       return state.messages.get(state.open ?? '') ?? [];
     },
+    loadedMessageIds: () => (state.messages.get(state.open ?? '') ?? []).map((message) => message.id),
     async sendMessage(text) {
       state.sent.push({ chat: state.open ?? '', text });
       if (state.sendOutcome.kind === 'sent' && state.sendOutcome.id) {
@@ -49,7 +50,8 @@ function fakeChats(open: string | undefined) {
 
 function setup(open: string | undefined, settings: { enabled: boolean; chatNames: string[] } = { enabled: true, chatNames: ['Anna'] }) {
   const chats = fakeChats(open);
-  const reports: { chatName: string; ids: string[] }[] = [];
+  const reports: { chatName: string; ids: string[]; unread?: number }[] = [];
+  const othersOpened: { chatName: string; ids: string[] }[] = [];
   const previews: { chatName: string; preview: ListPreview; unreadCount: number }[] = [];
   const voices: { chatName: string; id: string; audio: VoiceAudio }[] = [];
   let answer: ReportAnswer = {};
@@ -64,8 +66,8 @@ function setup(open: string | undefined, settings: { enabled: boolean; chatNames
       sameAsked.push({ chatName, ids });
       return same;
     },
-    async report(chatName, messages) {
-      reports.push({ chatName, ids: messages.map((message) => message.id) });
+    async report(chatName, messages, context) {
+      reports.push({ chatName, ids: messages.map((message) => message.id), ...(context?.unread ? { unread: context.unread } : {}) });
       const given = answer;
       answer = {};
       return given;
@@ -76,6 +78,9 @@ function setup(open: string | undefined, settings: { enabled: boolean; chatNames
     async reportPreview(chatName, preview, unreadCount) {
       previews.push({ chatName, preview, unreadCount });
     },
+    async otherChatOpened(chatName, ids) {
+      othersOpened.push({ chatName, ids });
+    },
     busy: () => busy,
     now: () => now,
     logError: () => {},
@@ -84,6 +89,7 @@ function setup(open: string | undefined, settings: { enabled: boolean; chatNames
     watcher,
     ...chats,
     reports,
+    othersOpened,
     previews,
     voices,
     sameAsked,
@@ -157,7 +163,39 @@ describe('the Chat Watcher, with another Chat open', () => {
     await watcher.check();
 
     expect(state.opened).toEqual(['Anna']);
-    expect(reports).toEqual([{ chatName: 'Anna', ids: ['a'] }]);
+    expect(reports).toEqual([{ chatName: 'Anna', ids: ['a'], unread: 1 }]);
+  });
+
+  test('tells the bot how many messages were unread in the Chat it opened for its news', async () => {
+    const { watcher, state, reports } = setup('Ben');
+    state.rows.set('Anna', { text: 'Anna', unread: true, unreadCount: 3 });
+    state.messages.set('Anna', [msg('a'), msg('b'), msg('c'), msg('d')]);
+
+    await watcher.check();
+
+    expect(reports).toEqual([{ chatName: 'Anna', ids: ['a', 'b', 'c', 'd'], unread: 3 }]);
+  });
+
+  test('hands over the messages of an open Chat that is not translated once, to recognise a renamed one', async () => {
+    const { watcher, state, othersOpened, reports } = setup('Ben');
+    state.messages.set('Ben', [msg('x'), msg('y')]);
+
+    await watcher.check();
+    state.messages.set('Ben', [msg('x'), msg('y'), msg('z')]);
+    await watcher.check();
+
+    expect(othersOpened).toEqual([{ chatName: 'Ben', ids: ['x', 'y'] }]);
+    expect(reports).toEqual([]);
+  });
+
+  test('waits for the messages of an open Chat that is not translated to show before handing them over', async () => {
+    const { watcher, state, othersOpened } = setup('Ben');
+
+    await watcher.check();
+    state.messages.set('Ben', [msg('x')]);
+    await watcher.check();
+
+    expect(othersOpened).toEqual([{ chatName: 'Ben', ids: ['x'] }]);
   });
 
   test('leaves WhatsApp Web alone when the row changes without its unread count going up (typing, a message sent from the phone)', async () => {
@@ -345,7 +383,7 @@ describe('the Chat Watcher, with several Translated Chats', () => {
     expect(state.opened).toEqual(['Ben']);
     expect(reports).toEqual([
       { chatName: 'Anna', ids: ['a1'] },
-      { chatName: 'Ben', ids: ['b1'] },
+      { chatName: 'Ben', ids: ['b1'], unread: 1 },
     ]);
   });
 
