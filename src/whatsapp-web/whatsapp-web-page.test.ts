@@ -5,6 +5,7 @@ import oneToOneChat from './fixtures/one-to-one-chat.html?raw';
 import groupChat from './fixtures/group-chat.html?raw';
 import unrelatedPage from './fixtures/unrelated-page.html?raw';
 import multiDayChat from './fixtures/multi-day-chat.html?raw';
+import groupedDaysChat from './fixtures/grouped-days-chat.html?raw';
 import readMoreChat from './fixtures/read-more-chat.html?raw';
 import { emulateReadMore } from './testing/emulate-read-more';
 import olderMessagesOnPhone from './fixtures/older-messages-on-phone.html?raw';
@@ -89,6 +90,26 @@ describe('WhatsApp Web adapter on a Chat spanning several days', () => {
 
     // 1870 of content in a 679 tall chat area.
     expect(page.scrollTop()).toBe(1191);
+  });
+
+  test('reads a message list that nests each day\'s rows in a block (WhatsApp Web since late Nov 2026) like a flat one', async () => {
+    const flat = createWhatsAppWebPage(await loadSnapshot(multiDayChat), options).loadedItems();
+
+    const grouped = createWhatsAppWebPage(await loadSnapshot(groupedDaysChat), options).loadedItems();
+
+    expect(grouped).toEqual(flat);
+    expect(grouped.filter((item) => item.kind === 'message')).toHaveLength(26);
+  });
+
+  test('reads the dates in the language WhatsApp Web shows (its page\'s lang), not the browser\'s', async () => {
+    const { today } = options;
+    // The snapshot's dates are day/month/year; the test browser's language is not en-GB.
+    const britishPage = createWhatsAppWebPage(await loadSnapshot(multiDayChat.replace('<html lang="en"', '<html lang="en-GB"')), { today, settleMs: 0 });
+    // Plain "en" puts the month first, as WhatsApp Web does in English: "28/10/2026" is no date then.
+    const englishPage = createWhatsAppWebPage(await loadSnapshot(multiDayChat), { today, settleMs: 0 });
+
+    expect(britishPage.loadedItems().filter((item) => item.kind === 'date-divider')).toEqual(dividers);
+    expect(() => englishPage.loadedItems()).toThrow(PageNotRecognisedError);
   });
 
   test('raises "page not recognised" when a divider\'s date does not fit the locale\'s date order', async () => {

@@ -5,7 +5,12 @@ import { olderMessagesPromptText, selectors } from './selectors';
 export interface WhatsAppWebPageOptions {
   /** Now, for reading "Today", "Yesterday" and weekday dividers. Defaults to the clock. */
   today?: () => Date;
-  /** The language WhatsApp Web shows dates in. Defaults to the browser's. */
+  /**
+   * The language WhatsApp Web shows dates in. Defaults to the page's own
+   * (`<html lang>`, which WhatsApp Web sets to its language), else the
+   * browser's: WhatsApp in English writes "3/17/2025" whatever the browser's
+   * language is (seen on the real page with Chrome in en-GB, Nov 2026).
+   */
   locale?: string;
   /**
    * How long the message list must stay the same height after a scroll
@@ -28,7 +33,7 @@ export interface WhatsAppWebPageOptions {
  */
 export function createWhatsAppWebPage(doc: Document, options: WhatsAppWebPageOptions = {}): WhatsAppPage {
   const today = options.today ?? (() => new Date());
-  const locale = options.locale ?? doc.defaultView?.navigator.language ?? 'en';
+  const locale = options.locale ?? validLocale(doc.documentElement.lang) ?? validLocale(doc.defaultView?.navigator.language) ?? 'en';
   const settleMs = options.settleMs ?? 300;
   const olderMessagesWaitMs = options.olderMessagesWaitMs ?? 5000;
   return {
@@ -116,6 +121,16 @@ export function createWhatsAppWebPage(doc: Document, options: WhatsAppWebPageOpt
   };
 }
 
+/** `tag` if it is a language tag `Intl` takes, else undefined. */
+function validLocale(tag: string | undefined): string | undefined {
+  if (!tag) return undefined;
+  try {
+    return Intl.getCanonicalLocales(tag)[0];
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * How many times to look for "Read more" again after expanding: WhatsApp Web
  * may show a very long message in several steps, each with its own "Read more".
@@ -138,10 +153,36 @@ function listRows(doc: Document): { row: Element; span: { top: number; bottom: n
   const list = messageList(doc);
   // Content position 0 is the top of the scroll container's content.
   const origin = scroller.getBoundingClientRect().top + scroller.clientTop - scroller.scrollTop;
-  return Array.from(list.children, (row) => {
+  return listItems(list).map((row) => {
     const box = row.getBoundingClientRect();
     return { row, span: { top: box.top - origin, bottom: box.bottom - origin } };
   });
+}
+
+/**
+ * The items of the message list, each holding at most one message. Since
+ * late Nov 2026 WhatsApp Web nests the list: a date divider, then one block
+ * with all of that day's rows, each row in a wrapper of its own (seen on the
+ * real page). A block holding several messages is opened up, down to the
+ * elements that hold one each; a flat list is taken as it is.
+ */
+function listItems(list: Element): Element[] {
+  const items: Element[] = [];
+  const visit = (element: Element) => {
+    if (messagesIn(element) <= 1) items.push(element);
+    else for (const child of element.children) visit(child);
+  };
+  for (const child of list.children) visit(child);
+  return items;
+}
+
+/** How many messages an element holds (quoted messages inside a reply not counted). */
+function messagesIn(element: Element): number {
+  if (element.matches(selectors.message)) return 1;
+  return Array.from(element.querySelectorAll(selectors.message)).filter((message) => {
+    const outer = message.parentElement?.closest(selectors.message);
+    return !outer || !element.contains(outer);
+  }).length;
 }
 
 /**
