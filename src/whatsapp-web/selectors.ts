@@ -117,14 +117,19 @@ export const selectors = {
   voiceAudioElement: 'audio[src^="blob:"], audio source[src^="blob:"]',
 
   /**
-   * Every avatar on the page: profile photos (served from WhatsApp's
-   * profile-picture host) and the placeholder icons shown for contacts,
-   * groups and communities without one. In the Chat list, Chat headers,
-   * next to group messages, the nav rail and contact panels alike.
-   * (Unverified against the real page.)
+   * Every avatar on the page: profile photos and the placeholders shown for
+   * Chats without one, in the Chat list, Chat headers, next to group
+   * messages, the nav rail and contact panels alike. Checked against the
+   * real page on 2026-11-27: photos come from `media-*.cdn.whatsapp.net`
+   * under the profile-picture path `/v/t61.24694-…` (formerly
+   * `pps.whatsapp.net`), and their wrapper draws a thin ring with `::after`;
+   * placeholders are SVGs filled with `--WDS-components-profile-photo-…`
+   * colours. The `data-icon` placeholders are the older markup.
    */
   avatar: [
-    'img[src^="https://pps.whatsapp.net/"]',
+    'img[src*=".whatsapp.net/v/t61.24694-"]',
+    ':has(> img[src*=".whatsapp.net/v/t61.24694-"])::after',
+    'svg:has([fill*="--WDS-components-profile-photo-"])',
     '[data-icon^="default-user"]',
     '[data-icon^="default-contact"]',
     '[data-icon^="default-group"]',

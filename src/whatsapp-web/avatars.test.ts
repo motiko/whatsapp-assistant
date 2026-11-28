@@ -13,15 +13,24 @@ const withoutImageRequests = groupChat.replace(
   `<head><meta http-equiv="Content-Security-Policy" content="img-src 'none'">`,
 );
 
-/** Adds the avatars WhatsApp Web shows: a profile photo and a placeholder, in the Chat list and the Chat header. */
+/**
+ * Adds the avatars WhatsApp Web shows, as on the real page (2026-11): a
+ * profile photo in the Chat list, a coloured placeholder in the Chat header,
+ * and the older `data-icon` placeholder.
+ */
 function addAvatars(doc: Document) {
   const photo = doc.createElement('img');
-  photo.src = 'https://pps.whatsapp.net/v/t61.24694-24/avatar.jpg';
+  photo.src = 'https://media-ber1-1.cdn.whatsapp.net/v/t61.24694-24/avatar.jpg';
   doc.querySelector('#pane-side [role="row"]')!.prepend(photo);
-  const placeholder = doc.createElement('span');
-  placeholder.dataset.icon = 'default-group-refreshed';
+  const placeholder = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  placeholder.setAttribute('width', '48');
+  placeholder.setAttribute('height', '48');
+  placeholder.innerHTML = '<rect width="48" height="48" fill="var(--WDS-components-profile-photo-surface-green)"/>';
   doc.querySelector('#main header')!.prepend(placeholder);
-  return [photo, placeholder];
+  const oldPlaceholder = doc.createElement('span');
+  oldPlaceholder.dataset.icon = 'default-group-refreshed';
+  doc.querySelector('#main header')!.prepend(oldPlaceholder);
+  return [photo, placeholder, oldPlaceholder];
 }
 
 const visibility = (element: Element) => element.ownerDocument.defaultView!.getComputedStyle(element).visibility;
@@ -34,7 +43,7 @@ describe('hiding avatars', () => {
 
     setAvatarsHidden(doc, true);
 
-    expect(avatars.map(visibility)).toEqual(['hidden', 'hidden']);
+    expect(avatars.map(visibility)).toEqual(['hidden', 'hidden', 'hidden']);
     expect(avatars.map((avatar) => avatar.getBoundingClientRect().width)).toEqual(widths);
   });
 
@@ -44,7 +53,7 @@ describe('hiding avatars', () => {
 
     const avatars = addAvatars(doc);
 
-    expect(avatars.map(visibility)).toEqual(['hidden', 'hidden']);
+    expect(avatars.map(visibility)).toEqual(['hidden', 'hidden', 'hidden']);
   });
 
   test('leaves message text and other icons alone', async () => {
@@ -64,6 +73,6 @@ describe('hiding avatars', () => {
     setAvatarsHidden(doc, true);
     setAvatarsHidden(doc, false);
 
-    expect(avatars.map(visibility)).toEqual(['visible', 'visible']);
+    expect(avatars.map(visibility)).toEqual(['visible', 'visible', 'visible']);
   });
 });
