@@ -170,3 +170,13 @@ button.remove { color: var(--muted); }
 .browser-table tbody tr { cursor: pointer; }
 .browser-table tbody tr:hover, .browser-table tbody tr:focus { background: color-mix(in srgb, var(--accent) 14%, transparent); outline: none; }
 .browser-table tr.current { box-shadow: inset 3px 0 0 var(--accent); }
+
+.recovered-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.recovered-list li { padding: 10px 0; border-top: 1px solid var(--line); }
+.recovered-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.recovered-head .chat { font-weight: 600; overflow-wrap: anywhere; }
+.recovered-head .when { color: var(--muted); font-size: 12px; flex: 1; }
+.recovered-body { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.recovered-body img, .recovered-body video { display: block; max-width: 100%; max-height: 360px; border-radius: 6px; margin-top: 4px; }
+.recovered-body audio { display: block; width: 100%; margin-top: 4px; }
+.recovered-body .media-note { color: var(--muted); font-size: 13px; }

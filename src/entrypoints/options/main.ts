@@ -14,6 +14,7 @@ import type {
   WakeBotRequest,
 } from '../../extension/messages';
 import { createSettingsStore } from '../../extension/settings';
+import { showRecoveredMessages } from './recovered';
 import { botStatusKey, transcriberFor, translatorFor, type BotStatus } from '../../extension/translation-service';
 
 /**
@@ -516,3 +517,6 @@ pageSettings.watch((current) => {
   hideAvatars.checked = current.hideAvatars;
 });
 hideAvatars.addEventListener('change', () => void pageSettings.update({ hideAvatars: hideAvatars.checked }));
+
+// Deleted messages: keeping them, and the Recovered Messages (docs/adr/0007).
+showRecoveredMessages(document);

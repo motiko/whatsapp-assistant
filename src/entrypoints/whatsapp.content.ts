@@ -28,6 +28,11 @@ import { keepInChatHeader } from '../whatsapp-web/chat-header';
 import { createChatsPage } from '../whatsapp-web/chats-page';
 import { diagnosePage, diagnoseVoice } from '../whatsapp-web/diagnose';
 import { createWhatsAppWebPage } from '../whatsapp-web/whatsapp-web-page';
+import { createMessageTap } from '../whatsapp-web/message-probe';
+import { createRecoveredView } from '../whatsapp-web/recovered-messages';
+import { fromBase64 } from '../whatsapp-web/media-crypto';
+import { probeStatusKey, recoveredKeysKey, type ProbeStatus } from '../extension/kept-store';
+import type { KeptDeletedRequest, KeptGetAnswer, KeptGetRequest, KeptMediaRequest, KeptSeenRequest } from '../extension/messages';
 
 export default defineContentScript({
   matches: ['https://web.whatsapp.com/*'],
@@ -47,6 +52,8 @@ export default defineContentScript({
         // The recorder refuses a second run too; this also keeps a second clipboard write from starting.
         if (recording) return Promise.resolve({ kind: 'failed', reason: 'busy', detail: 'a Chat Record is already being made' });
         recording = true;
+        // Recovered Messages are not WhatsApp Web's pixels: never in a Chat Record (docs/adr/0007).
+        recovered.setHidden(true);
         const outcome = recorder.record(request, run);
         // Start the clipboard write now, inside the click, with the PNG to follow
         // (a PDF is downloaded instead, and the clipboard is left as it was).
@@ -84,6 +91,7 @@ export default defineContentScript({
           })
           .finally(() => {
             recording = false;
+            recovered.setHidden(false);
           });
       },
       download(file) {
@@ -106,7 +114,11 @@ export default defineContentScript({
     });
     const recorder = createChatRecorder({ page, camera });
 
-    createSettingsStore().watch((settings) => setAvatarsHidden(document, settings.hideAvatars));
+    const recovered = keepAndRecoverMessages();
+    createSettingsStore().watch((settings) => {
+      setAvatarsHidden(document, settings.hideAvatars);
+      recovered.setKeeping(settings.keepMessages);
+    });
     keepInChatHeader(document, panel.button);
 
     // Auto-translation: watch the Translated Chats and send the Translation Bot's replies (see src/core/translation/).
@@ -233,6 +245,100 @@ export default defineContentScript({
     });
   },
 });
+
+/**
+ * Kept and Recovered Messages (docs/adr/0007): starts the Message Probe while
+ * keeping is on, passes what it hands over to the background worker (media
+ * one file at a time), and shows Recovered Messages under their bubbles.
+ */
+function keepAndRecoverMessages() {
+  const send = async <T extends { ok?: boolean; error?: string }>(request: object): Promise<T> => {
+    const answer = (await chrome.runtime.sendMessage(request)) as T | undefined;
+    if (!answer?.ok) throw new Error(answer?.error ?? 'the extension did not answer');
+    return answer;
+  };
+  const mediaQueue: string[] = [];
+  let fetching = false;
+  async function fetchMedia() {
+    if (fetching) return;
+    fetching = true;
+    try {
+      for (let key = mediaQueue.shift(); key !== undefined; key = mediaQueue.shift()) {
+        let media: KeptMediaRequest['media'];
+        try {
+          const blob = await tap.media(key);
+          media = { base64: await toBase64(blob), mimeType: blob.type || 'application/octet-stream' };
+        } catch (error) {
+          media = { failed: error instanceof Error ? error.message : String(error) };
+        }
+        const request: KeptMediaRequest = { type: 'kept/media', key, media };
+        await send(request).catch(() => {});
+      }
+    } finally {
+      fetching = false;
+    }
+  }
+  const tap = createMessageTap(window, {
+    seen(seen) {
+      const request: KeptSeenRequest = { type: 'kept/seen', seen };
+      void send<{ ok: boolean; want?: string[] }>(request).then(
+        (answer) => {
+          for (const key of answer.want ?? []) if (!mediaQueue.includes(key)) mediaQueue.push(key);
+          void fetchMedia();
+        },
+        () => {},
+      );
+    },
+    deleted(deletions) {
+      const request: KeptDeletedRequest = { type: 'kept/deleted', deletions };
+      void send(request).catch(() => {});
+    },
+  });
+
+  let keeping = false;
+  let retry: number | undefined;
+  const status = (value: Omit<ProbeStatus, 'at'>) => void chrome.storage.local.set({ [probeStatusKey]: { ...value, at: Date.now() } });
+  async function start() {
+    window.clearTimeout(retry);
+    if (!keeping) return;
+    const problem = await tap.start();
+    if (!keeping) return;
+    status(problem ? { ok: false, detail: problem } : { ok: true });
+    // WhatsApp Web loads its message store some seconds after the page.
+    if (problem) retry = window.setTimeout(() => void start(), 5_000);
+  }
+
+  const view = createRecoveredView(document, {
+    async load(keys) {
+      const request: KeptGetRequest = { type: 'kept/get', keys };
+      const answer = await send<KeptGetAnswer>(request);
+      return answer.messages.map(({ mediaBase64, ...message }) =>
+        mediaBase64
+          ? { ...message, mediaUrl: URL.createObjectURL(new Blob([fromBase64(mediaBase64)], { type: message.media?.mimeType })) }
+          : message,
+      );
+    },
+  });
+  const showKeys = (keys: unknown) => view.setKeys(Array.isArray(keys) ? keys.filter((key): key is string => typeof key === 'string') : []);
+  void chrome.storage.local.get(recoveredKeysKey).then((stored) => showKeys(stored[recoveredKeysKey]));
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && recoveredKeysKey in changes) showKeys(changes[recoveredKeysKey].newValue);
+  });
+
+  return {
+    setKeeping(on: boolean) {
+      if (on === keeping) return;
+      keeping = on;
+      if (on) void start();
+      else {
+        window.clearTimeout(retry);
+        void tap.stop();
+        status({ ok: false, detail: 'keeping is off' });
+      }
+    },
+    setHidden: view.setHidden,
+  };
+}
 
 /** A blob's bytes as base64, for a runtime message (JSON only). */
 async function toBase64(blob: Blob): Promise<string> {

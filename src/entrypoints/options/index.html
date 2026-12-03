@@ -167,6 +167,27 @@
         <p class="hint">WhatsApp Web shows no profile photos anywhere, Chat Records included.</p>
       </section>
 
+      <section class="card" id="deleted-messages">
+        <h2>Deleted messages</h2>
+        <label class="choice">
+          <input type="checkbox" id="keep-messages" />
+          Keep messages to recover deleted ones
+        </label>
+        <p class="hint">
+          While WhatsApp Web is open, every message you receive, in every Chat, is kept on this computer with its photo,
+          video, voice note or document, for 3 days (longer than WhatsApp lets a message be deleted for everyone). When
+          its sender deletes it, it is kept until you remove it here, and shown under its “This message was deleted”
+          bubble (never in Chat Records). Messages deleted while WhatsApp Web was closed, view-once media and files over
+          40 MB can't be recovered. Nothing is sent anywhere.
+        </p>
+        <p class="note" id="keep-status"></p>
+        <div class="row">
+          <span class="note" id="keep-usage"></span>
+          <button type="button" id="remove-all-recovered" class="link" hidden>Remove all</button>
+        </div>
+        <ul id="recovered-list" class="recovered-list"></ul>
+      </section>
+
       <section class="card">
         <h2>Debug log</h2>
         <p class="hint">

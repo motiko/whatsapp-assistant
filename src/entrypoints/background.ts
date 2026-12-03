@@ -1,4 +1,5 @@
 import { serveCaptureSessions } from '../extension/capture-sessions';
+import { serveKeptMessages } from '../extension/kept-service';
 import type { OpenPanelRequest } from '../extension/messages';
 import { serveSelfReload } from '../extension/self-reload';
 import { serveTranslation } from '../extension/translation-service';
@@ -20,6 +21,8 @@ export default defineBackground(() => {
 
   const captureSessions = serveCaptureSessions();
   serveTranslation();
+  // Kept Messages, to recover deleted ones (docs/adr/0007): stored on this computer, sent nowhere.
+  serveKeptMessages();
   // New builds load on their own (unpacked only); never during a Chat Record.
   serveSelfReload({ busy: captureSessions.busy });
 
