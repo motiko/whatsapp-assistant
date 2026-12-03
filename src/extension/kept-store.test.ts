@@ -49,6 +49,12 @@ describe('Kept Messages', () => {
     expect(announced.at(-1)).toEqual(['PLACEHOLDER']);
     expect((await store.get(['PLACEHOLDER'])).map((m) => m.text)).toEqual(['text ORIGINAL']);
     expect((await store.get(['ORIGINAL'])).map((m) => m.shownKey)).toEqual(['PLACEHOLDER']);
+
+    // A placeholder key naming another kept message is not taken.
+    await store.add([{ message: text('SECOND'), hasMedia: false }, { message: text('OTHER'), hasMedia: false }]);
+    await store.markDeleted([{ key: 'SECOND', shownKey: 'OTHER', chatId: 'joy@c.us', at: now }]);
+    expect((await store.get(['OTHER'])).map((m) => m.text)).toEqual(['text OTHER']);
+    expect(announced.at(-1)?.sort()).toEqual(['PLACEHOLDER', 'SECOND']);
   });
 
   test('drops messages not deleted after 3 days, keeps Recovered Messages until removed', async () => {

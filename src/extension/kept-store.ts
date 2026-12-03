@@ -162,7 +162,9 @@ export function createKeptStore(
           const found = (await done(store.get(key))) as StoredMessage | undefined;
           // Only a deletion in the message's own Chat counts: a key named from elsewhere deletes nothing.
           if (!found || found.deletedAt !== undefined || found.chatId !== chatId) return;
-          store.put({ ...found, deletedAt: at, ...(shownKey ? { shownKey } : {}) } satisfies StoredMessage);
+          // A placeholder key that is another kept message's own key would show this one under that message's bubble.
+          const clash = shownKey !== undefined && (await done(store.get(shownKey))) !== undefined;
+          store.put({ ...found, deletedAt: at, ...(shownKey && !clash ? { shownKey } : {}) } satisfies StoredMessage);
           marked++;
         }),
       );
