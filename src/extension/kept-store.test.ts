@@ -42,6 +42,15 @@ describe('Kept Messages', () => {
     expect(announced.at(-1)?.sort()).toEqual(['A', 'P']);
   });
 
+  test("a message replaced by a placeholder with its own key is shown under the placeholder's key", async () => {
+    const { store, announced } = setup();
+    await store.add([{ message: text('ORIGINAL'), hasMedia: false }]);
+    expect(await store.markDeleted([{ key: 'ORIGINAL', shownKey: 'PLACEHOLDER', chatId: 'joy@c.us', at: now }])).toBe(1);
+    expect(announced.at(-1)).toEqual(['PLACEHOLDER']);
+    expect((await store.get(['PLACEHOLDER'])).map((m) => m.text)).toEqual(['text ORIGINAL']);
+    expect((await store.get(['ORIGINAL'])).map((m) => m.shownKey)).toEqual(['PLACEHOLDER']);
+  });
+
   test('drops messages not deleted after 3 days, keeps Recovered Messages until removed', async () => {
     const { store, announced } = setup();
     await store.add([

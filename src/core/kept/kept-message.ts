@@ -36,13 +36,23 @@ export interface KeptMediaInfo {
 export interface StoredMessage extends KeptMessage {
   /** When it was deleted for everyone, ms since the epoch; absent while it wasn't. */
   deletedAt?: number;
+  /** The key of the "This message was deleted" placeholder WhatsApp Web shows in its place, when it isn't the message's own (see Deletion). */
+  shownKey?: string;
   /** Its media's state: kept (its blob is stored apart), still to fetch, or why it couldn't be had. */
   mediaState?: 'kept' | 'pending' | { failed: string };
 }
 
 /** A Kept Message deleted for everyone: when. */
 export interface Deletion {
+  /** The deleted message's key. */
   key: string;
+  /**
+   * The key of the placeholder WhatsApp Web shows in its place (its bubble's
+   * `data-id`), when it differs: an incoming message deleted for everyone is
+   * replaced by a new `revoked` message with its own key, pointing back at the
+   * deleted one (checked on the real page, 2026-12-03).
+   */
+  shownKey?: string;
   /** The Chat the deletion came in: it only counts for a kept message of that Chat. */
   chatId: string;
   at: number;

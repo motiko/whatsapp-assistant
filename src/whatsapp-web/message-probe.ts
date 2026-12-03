@@ -50,6 +50,8 @@ export interface StoreMessage {
   size?: unknown;
   isViewOnce?: unknown;
   revokeTimestamp?: unknown;
+  /** On a `revoked` placeholder: the key of the message it replaced. */
+  protocolMessageKey?: { id?: unknown; remote?: unknown };
 }
 
 /** The parts of WhatsApp Web's message collection the probe uses (a Backbone-like collection). */
@@ -148,8 +150,16 @@ function richText(message: StoreMessage): string | undefined {
  * Revoke protocol messages are not trusted on their own: they only name a
  * key, and anyone can send one.
  */
-export function deletedKey(message: StoreMessage): string | undefined {
-  return message.type === 'revoked' ? message.id?.id : undefined;
+export function deletedKey(message: StoreMessage): { key: string; shownKey?: string } | undefined {
+  const own = message.id?.id;
+  if (message.type !== 'revoked' || !own) return undefined;
+  // An incoming message deleted for everyone is replaced by a new placeholder
+  // with its own key; `protocolMessageKey` names the deleted one, in the same Chat.
+  const replaced = message.protocolMessageKey;
+  if (typeof replaced?.id === 'string' && replaced.id !== '' && replaced.id !== own && idText(replaced.remote) === idText(message.id?.remote)) {
+    return { key: replaced.id, shownKey: own };
+  }
+  return { key: own };
 }
 
 export interface StoreWatch {
@@ -179,8 +189,8 @@ export function watchMessageStore(
     }
   };
   const deletion = (message: StoreMessage): Deletion | undefined => {
-    const key = deletedKey(message);
-    return key ? { key, chatId: idText(message.id?.remote), at: deletedAt(message, now()) } : undefined;
+    const found = deletedKey(message);
+    return found ? { ...found, chatId: idText(message.id?.remote), at: deletedAt(message, now()) } : undefined;
   };
 
   const existing = store.getModelsArray();

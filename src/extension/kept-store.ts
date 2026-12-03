@@ -33,7 +33,7 @@ export interface KeptStore {
   recovered(): Promise<Recovered[]>;
   /** Every kept message, deleted or not, newest sent first, with their media. */
   all(): Promise<Recovered[]>;
-  /** These kept messages, with their media. */
+  /** These kept messages (by their key, or the key of the placeholder shown in their place), with their media. */
   get(keys: string[]): Promise<Recovered[]>;
   remove(keys: string[]): Promise<void>;
   /** Drops messages sent more than `keepForMs` ago that weren't deleted. */
@@ -99,7 +99,8 @@ export function createKeptStore(
   }
 
   async function announce() {
-    const keys = (await all()).filter((message) => message.deletedAt !== undefined).map((message) => message.key);
+    // The keys the bubbles show: the placeholder's, when WhatsApp Web gave it its own.
+    const keys = (await all()).filter((message) => message.deletedAt !== undefined).map((message) => message.shownKey ?? message.key);
     await recoveredChanged(keys);
   }
 
@@ -157,11 +158,11 @@ export function createKeptStore(
       const store = tx.objectStore(messages);
       let marked = 0;
       await Promise.all(
-        deletions.map(async ({ key, chatId, at }) => {
+        deletions.map(async ({ key, shownKey, chatId, at }) => {
           const found = (await done(store.get(key))) as StoredMessage | undefined;
           // Only a deletion in the message's own Chat counts: a key named from elsewhere deletes nothing.
           if (!found || found.deletedAt !== undefined || found.chatId !== chatId) return;
-          store.put({ ...found, deletedAt: at });
+          store.put({ ...found, deletedAt: at, ...(shownKey ? { shownKey } : {}) } satisfies StoredMessage);
           marked++;
         }),
       );
@@ -185,8 +186,12 @@ export function createKeptStore(
     async get(keys) {
       const tx = (await database()).transaction(messages);
       const store = tx.objectStore(messages);
-      const found = await Promise.all(keys.map((key) => done(store.get(key)) as Promise<StoredMessage | undefined>));
-      return withMedia(found.filter((message): message is StoredMessage => message !== undefined));
+      const found = (await Promise.all(keys.map((key) => done(store.get(key)) as Promise<StoredMessage | undefined>))).filter(
+        (message): message is StoredMessage => message !== undefined,
+      );
+      const missing = keys.filter((key) => !found.some((message) => message.key === key));
+      if (missing.length) found.push(...(await all()).filter((message) => message.shownKey !== undefined && missing.includes(message.shownKey)));
+      return withMedia(found);
     },
 
     async remove(keys) {

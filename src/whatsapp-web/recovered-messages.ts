@@ -36,7 +36,7 @@ export function createRecoveredView(doc: Document, options: { load(keys: string[
     let found = loaded.get(key);
     if (!found) {
       found = options.load([key]).then(
-        (messages) => messages.find((message) => message.key === key),
+        (messages) => messages.find((message) => message.key === key || message.shownKey === key),
         () => {
           loaded.delete(key); // tried again on the next change
           return undefined;

@@ -90,6 +90,25 @@ describe('watching the store', () => {
     expect(seen).toEqual(['K1', 'K2']);
   });
 
+  test("matches an incoming deletion's placeholder, which has its own key, to the deleted message", () => {
+    const store = fakeStore([]);
+    const deleted: unknown[] = [];
+    watchMessageStore(store, { chatName, now: () => now, seen: () => {}, deleted: (d) => deleted.push(...d) });
+    // As on the real page: a new `revoked` message comes, pointing back at the deleted one.
+    const placeholder = (replaced: StoreMessage['protocolMessageKey']): StoreMessage => ({
+      id: { id: 'NEW', fromMe: false, remote: { _serialized: 'joy@c.us' } },
+      type: 'revoked',
+      subtype: 'sender',
+      revokeTimestamp: now / 1000,
+      protocolMessageKey: replaced,
+    });
+    store.emit('add', placeholder({ id: 'K1', remote: { _serialized: 'joy@c.us' } }));
+    expect(deleted).toEqual([{ key: 'K1', shownKey: 'NEW', chatId: 'joy@c.us', at: now }]);
+    // Pointing into another Chat: only the placeholder itself counts.
+    store.emit('add', placeholder({ id: 'K2', remote: { _serialized: 'other@c.us' } }));
+    expect(deleted.at(-1)).toEqual({ key: 'NEW', chatId: 'joy@c.us', at: now });
+  });
+
   test('hands a message over again once an edit (or a streaming bot reply) settles', async () => {
     vi.useFakeTimers();
     try {
