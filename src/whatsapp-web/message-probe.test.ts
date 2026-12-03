@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { keyOfDataId } from '../core/kept/kept-message';
 import { decryptMedia, encryptMediaForTest, toBase64 } from './media-crypto';
-import { mediaUrl, readMessage, watchMessageStore, type MessageStore, type StoreMessage } from './message-probe';
+import { mediaUrl, readCapped, readMessage, watchMessageStore, type MessageStore, type StoreMessage } from './message-probe';
 
 const now = Date.UTC(2026, 11, 3, 12);
 const chatName = (id: string) => (id === 'joy@c.us' ? 'Joy' : undefined);
@@ -71,9 +71,10 @@ describe('watching the store', () => {
     store.emit('change:type', k2);
     expect(deleted.at(-1)).toEqual({ key: 'K2', chatId: 'joy@c.us', at: now });
 
-    // Or a revoke protocol message names it.
-    store.emit('add', { id: { id: 'P1', remote: 'joy@c.us' }, type: 'protocol', subtype: 'sender_revoke', protocolMessageKey: { id: 'K1' } });
-    expect(deleted.at(-1)).toEqual({ key: 'K1', chatId: 'joy@c.us', at: now });
+    // A revoke protocol message on its own deletes nothing: anyone can send one naming any key.
+    const before = deleted.length;
+    store.emit('add', { id: { id: 'P1', remote: 'joy@c.us' }, type: 'protocol', subtype: 'sender_revoke' });
+    expect(deleted).toHaveLength(before);
     expect(seen).toEqual(['K1', 'K2']);
   });
 
@@ -107,6 +108,16 @@ describe('media URLs', () => {
     for (const path of ['@evil.example/x', '//evil.example/x', 'evil.example/x', '/\\evil.example/x', '/x@evil.example', 'https://evil.example/x']) {
       expect(() => mediaUrl(path), path).toThrow(/media server/);
     }
+  });
+});
+
+describe('reading media within the cap', () => {
+  test('reads a file up to the cap and stops one that passes it', async () => {
+    const body = (size: number) =>
+      new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(size / 2)); c.enqueue(new Uint8Array(size / 2)); c.close(); } }));
+    expect((await readCapped(body(100), 100)).byteLength).toBe(100);
+    await expect(readCapped(body(102), 100)).rejects.toThrow(/too large/);
+    await expect(readCapped(new Response('x', { headers: { 'content-length': '500' } }), 100)).rejects.toThrow(/too large/);
   });
 });
 

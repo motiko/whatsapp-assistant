@@ -46,7 +46,6 @@ export interface StoreMessage {
   size?: unknown;
   isViewOnce?: unknown;
   revokeTimestamp?: unknown;
-  protocolMessageKey?: { id?: string };
 }
 
 /** The parts of WhatsApp Web's message collection the probe uses (a Backbone-like collection). */
@@ -129,11 +128,14 @@ export function readMessage(message: StoreMessage, chatName: (chatId: string) =>
   return { message: kept, media: { type, directPath, mediaKey, fileHash, size, mimeType } };
 }
 
-/** The key of the message a store message deletes, if it is a deletion (a `revoked` message, or a revoke protocol message). */
+/**
+ * The key of the message a store message says was deleted: only a message
+ * WhatsApp Web itself turned `revoked`, after checking who may delete it.
+ * Revoke protocol messages are not trusted on their own: they only name a
+ * key, and anyone can send one.
+ */
 export function deletedKey(message: StoreMessage): string | undefined {
-  if (message.type === 'revoked') return message.id?.id;
-  if (message.type === 'protocol' && /revoke/i.test(message.subtype ?? '')) return message.protocolMessageKey?.id;
-  return undefined;
+  return message.type === 'revoked' ? message.id?.id : undefined;
 }
 
 export interface StoreWatch {
@@ -211,6 +213,36 @@ export function mediaUrl(directPath: string): string {
   return url.href;
 }
 
+/**
+ * A response's body, refused as soon as it passes `limit` bytes: the size a
+ * message states is the sender's word, so the cap holds for what actually
+ * comes, before it is all in memory.
+ */
+export async function readCapped(response: Response, limit: number): Promise<ArrayBuffer> {
+  if (Number(response.headers.get('content-length') ?? 0) > limit) throw new Error('too large to keep');
+  if (!response.body) throw new Error("WhatsApp's media server sent no file");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      throw new Error('too large to keep');
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out.buffer;
+}
+
 type Request = { kind: 'start'; id: number } | { kind: 'stop'; id: number } | { kind: 'media'; id: number; key: string };
 
 /** Probe → content script, unasked. */
@@ -278,10 +310,7 @@ export function installMessageProbe(win: Window & typeof globalThis): void {
     if (!found) throw new Error('its media keys are no longer known (WhatsApp Web was reloaded)');
     const response = await win.fetch(mediaUrl(found.directPath), { credentials: 'omit', redirect: 'error' });
     if (!response.ok) throw new Error(`WhatsApp's media server answered ${response.status}`);
-    // The size a message states is the sender's word; the cap holds for what actually comes.
-    if (Number(response.headers.get('content-length') ?? 0) > maxMediaBytes + 64) throw new Error('too large to keep');
-    const encrypted = await response.arrayBuffer();
-    if (encrypted.byteLength > maxMediaBytes + 64) throw new Error('too large to keep');
+    const encrypted = await readCapped(response, maxMediaBytes + 64);
     const plain = await decryptMedia(encrypted, found, win.crypto.subtle);
     return new win.Blob([plain], { type: found.mimeType });
   }
