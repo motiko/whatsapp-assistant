@@ -25,7 +25,7 @@ describe('settings', () => {
   test('avatars are shown until the user hides them', async () => {
     const store = createSettingsStore(memoryArea());
 
-    expect(await store.get()).toEqual({ hideAvatars: false });
+    expect(await store.get()).toEqual({ hideAvatars: false, keepMessages: true });
   });
 
   test('keeps a change', async () => {
@@ -33,7 +33,7 @@ describe('settings', () => {
 
     await store.update({ hideAvatars: true });
 
-    expect(await store.get()).toEqual({ hideAvatars: true });
+    expect(await store.get()).toEqual({ hideAvatars: true, keepMessages: true });
   });
 
   test('tells a watcher the settings now and after each change', async () => {
@@ -44,12 +44,12 @@ describe('settings', () => {
     await settled();
     await store.update({ hideAvatars: false });
 
-    expect(seen).toEqual([{ hideAvatars: true }, { hideAvatars: false }]);
+    expect(seen).toEqual([{ hideAvatars: true, keepMessages: true }, { hideAvatars: false, keepMessages: true }]);
   });
 
   test('falls back to the default for a malformed value', async () => {
     const store = createSettingsStore(memoryArea({ 'whatsappWeb.settings': { hideAvatars: 'yes' } }));
 
-    expect(await store.get()).toEqual({ hideAvatars: false });
+    expect(await store.get()).toEqual({ hideAvatars: false, keepMessages: true });
   });
 });

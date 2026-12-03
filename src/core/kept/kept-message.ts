@@ -1,0 +1,80 @@
+/**
+ * Kept and Recovered Messages (see GLOSSARY.md and docs/adr/0007).
+ */
+
+/** What is kept of an incoming message as WhatsApp Web received it. */
+export interface KeptMessage {
+  /** The message's key (WhatsApp's message id, without the Chat): what a bubble's `data-id` holds. */
+  key: string;
+  /** The Chat's WhatsApp id (`…@c.us`, `…@g.us`, `…@lid`). */
+  chatId: string;
+  /** The Chat's name as WhatsApp Web showed it when the message came. */
+  chatName: string;
+  /** Who sent it (in a group, the member; else the contact). */
+  sender: string;
+  /** When it was sent, ms since the epoch. */
+  sentAt: number;
+  /** WhatsApp's message type: chat, image, video, ptt, audio, document, sticker, location, vcard… */
+  type: string;
+  /** Its text, or a media message's caption. */
+  text?: string;
+  /** A media message's file. */
+  media?: KeptMediaInfo;
+}
+
+export interface KeptMediaInfo {
+  mimeType: string;
+  /** A document's file name. */
+  fileName?: string;
+  /** Size in bytes, as WhatsApp says. */
+  size: number;
+}
+
+/** A Kept Message as stored, with what became of it. */
+export interface StoredMessage extends KeptMessage {
+  /** When it was deleted for everyone, ms since the epoch; absent while it wasn't. */
+  deletedAt?: number;
+  /** Its media's state: kept (its blob is stored apart), still to fetch, or why it couldn't be had. */
+  mediaState?: 'kept' | 'pending' | { failed: string };
+}
+
+/** A Kept Message deleted for everyone: when. */
+export interface Deletion {
+  key: string;
+  at: number;
+}
+
+/** How long a Kept Message that wasn't deleted is kept, from when it was sent: past WhatsApp's limit for deleting for everyone (about two days). */
+export const keepForMs = 3 * 24 * 60 * 60 * 1000;
+
+/** Media bigger than this is not downloaded (runtime messages carry it as base64, at most 64 MB). */
+export const maxMediaBytes = 40 * 1024 * 1024;
+
+/** Message types that are kept: what people write or send, not notifications. */
+export const keptTypes = ['chat', 'image', 'video', 'ptt', 'audio', 'document', 'sticker', 'location', 'vcard', 'multi_vcard', 'poll_creation'];
+
+/** The message key in a bubble's `data-id`: the whole of it on current WhatsApp Web, `true_<chat>_<key>[_<member>]` on older pages. */
+export function keyOfDataId(dataId: string): string {
+  if (!/^(true|false)_/.test(dataId)) return dataId;
+  const parts = dataId.split('_');
+  // parts: [true|false, chat@server, key, member@server?]; the key is the first part after the Chat without an "@".
+  return parts.slice(2).find((part) => !part.includes('@')) ?? dataId;
+}
+
+/** A short, readable label for a message type, for media without a preview. */
+export function typeLabel(type: string): string {
+  const labels: Record<string, string> = {
+    chat: 'Message',
+    image: 'Photo',
+    video: 'Video',
+    ptt: 'Voice message',
+    audio: 'Audio',
+    document: 'Document',
+    sticker: 'Sticker',
+    location: 'Location',
+    vcard: 'Contact',
+    multi_vcard: 'Contacts',
+    poll_creation: 'Poll',
+  };
+  return labels[type] ?? type;
+}

@@ -15,7 +15,7 @@ export default defineConfig({
   srcDir: 'src',
   manifest: {
     name: 'WhatsApp Assistant',
-    description: 'Makes Chat Records of WhatsApp Web Chats, and translates one Chat through a Telegram bot.',
+    description: 'Makes Chat Records of WhatsApp Web Chats, translates Chats through a Telegram bot, and recovers deleted messages.',
     // api.telegram.org: the auto-translation bot. translate.googleapis.com:
     // the default (free) translator. See docs/adr/0005.
     host_permissions: ['https://web.whatsapp.com/*', 'https://api.telegram.org/*', 'https://translate.googleapis.com/*'],
@@ -33,7 +33,9 @@ export default defineConfig({
     // No `downloads`: Download clicks a download link in the content script,
     // which needs no permission (see src/extension/download.ts).
     // alarms: restarts the Telegram bot's polling after Chrome stops the worker.
-    permissions: ['debugger', 'clipboardWrite', 'storage', 'alarms'],
+    // unlimitedStorage: Kept Messages and their media, in the extension's
+    // IndexedDB, kept 3 days (deleted ones until removed), see docs/adr/0007.
+    permissions: ['debugger', 'clipboardWrite', 'storage', 'alarms', 'unlimitedStorage'],
     action: { default_title: 'WhatsApp Assistant: Chat Record' },
   },
   vite: () => ({

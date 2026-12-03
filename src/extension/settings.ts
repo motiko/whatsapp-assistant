@@ -5,9 +5,11 @@
 export interface Settings {
   /** WhatsApp Web shows no avatars (profile photos or placeholders) anywhere. */
   hideAvatars: boolean;
+  /** Incoming messages are kept for 3 days, to recover the ones deleted for everyone (docs/adr/0007). */
+  keepMessages: boolean;
 }
 
-export const defaultSettings: Settings = { hideAvatars: false };
+export const defaultSettings: Settings = { hideAvatars: false, keepMessages: true };
 
 /** The part of `chrome.storage.local` and its change event the settings use. */
 export interface SettingsArea {
@@ -48,5 +50,6 @@ function readSettings(stored: unknown): Settings {
   const value = (typeof stored === 'object' && stored !== null ? stored : {}) as Partial<Settings>;
   return {
     hideAvatars: typeof value.hideAvatars === 'boolean' ? value.hideAvatars : defaultSettings.hideAvatars,
+    keepMessages: typeof value.keepMessages === 'boolean' ? value.keepMessages : defaultSettings.keepMessages,
   };
 }

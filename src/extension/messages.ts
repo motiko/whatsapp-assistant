@@ -1,5 +1,6 @@
 /** Messages between the content script and the background worker. */
 import type { LoadedMessage } from '../core/translation/new-messages';
+import type { Deletion, KeptMessage, StoredMessage } from '../core/kept/kept-message';
 
 /**
  * The name of the port a content script opens for one Chat Record's capture
@@ -144,4 +145,47 @@ export function isToBackground(message: unknown): message is ToBackground {
 
 export function isToWhatsAppTab(message: unknown): message is ToWhatsAppTab {
   return whatsAppTabTypes.includes((message as { type?: string } | undefined)?.type ?? '');
+}
+
+/*
+ * Kept and Recovered Messages (see docs/adr/0007). WhatsApp Web content
+ * script → background; answered `{ ok: true, … }` or `{ ok: false, error }`.
+ */
+
+/** Incoming messages the Message Probe handed over; answered with `want`, the keys whose media to send. */
+export interface KeptSeenRequest {
+  type: 'kept/seen';
+  seen: { message: KeptMessage; hasMedia: boolean; noMedia?: string }[];
+}
+
+/** A kept message's media (base64: runtime messages carry JSON only), or why it couldn't be had. */
+export interface KeptMediaRequest {
+  type: 'kept/media';
+  key: string;
+  media: { base64: string; mimeType: string } | { failed: string };
+}
+
+/** Messages deleted for everyone. */
+export interface KeptDeletedRequest {
+  type: 'kept/deleted';
+  deletions: Deletion[];
+}
+
+/** Recovered Messages to show in place; answered with `messages`, their media as base64. */
+export interface KeptGetRequest {
+  type: 'kept/get';
+  keys: string[];
+}
+
+export interface KeptGetAnswer {
+  ok: true;
+  messages: (StoredMessage & { mediaBase64?: string })[];
+}
+
+export type KeptRequest = KeptSeenRequest | KeptMediaRequest | KeptDeletedRequest | KeptGetRequest;
+
+const keptTypes = ['kept/seen', 'kept/media', 'kept/deleted', 'kept/get'];
+
+export function isKeptRequest(message: unknown): message is KeptRequest {
+  return keptTypes.includes((message as { type?: string } | undefined)?.type ?? '');
 }

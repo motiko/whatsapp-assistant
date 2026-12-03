@@ -141,6 +141,31 @@ messages and elsewhere. Their space stays empty, so nothing moves. A Chat Record
 has no avatars either, as it shows the page as WhatsApp Web displays it. The avatar selectors are not
 yet checked against the real page (see `src/whatsapp-web/selectors.ts`).
 
+## Recover deleted messages
+
+When a contact deletes a message for everyone, WhatsApp Web shows "This message was deleted". The
+extension keeps a copy of every message you receive in every Chat while WhatsApp Web is open, so it
+can show you what the deleted message said or sent (see
+[ADR-0007](docs/adr/0007-recovering-deleted-messages.md)).
+
+- It is on by default. On the options page, under **Deleted messages**, you can turn off **Keep
+  messages to recover deleted ones**. The same card says whether it is working.
+- Each incoming message is kept as it arrives, with its photo, video, voice note, audio, sticker or
+  document. Media is downloaded from WhatsApp's media server and decrypted on your computer.
+  Messages that aren't deleted are dropped 3 days after they were sent (WhatsApp allows deleting for
+  everyone for about 2 days).
+- A deleted message shows **under its "This message was deleted" bubble**, in an orange box marked
+  **Recovered**. It is never part of a Chat Record: the boxes are hidden while one is made.
+- The **Deleted messages** card lists every recovered message, newest deletion first: Chat, sender,
+  when it was sent and deleted, its text or media, and **Download** and **Remove**. The card also
+  shows how much is kept.
+- Some messages can't be recovered: ones sent and deleted while WhatsApp Web was closed or before
+  this feature existed, your own messages, view-once media, and files over 40 MB (only their type is
+  shown). A message's media can also be missing if WhatsApp's server no longer had it.
+- It reads WhatsApp Web's internal message store, so a WhatsApp Web update can break it. The
+  options page then says "Not keeping messages" with the reason. Chat Records and auto-translation
+  don't depend on it.
+
 ## Auto-translation through Telegram
 
 Chosen Chats, the **Translated Chats**, can be translated both ways through your own Telegram bot
@@ -267,6 +292,7 @@ Tests sit at two seams (see the spec's Testing Decisions in
 | `src/ui/date-range-fields.ts` | The panel's From/To pickers, presets (including Full Chat) and validation |
 | `src/extension/settings.ts`, `src/entrypoints/options/` | Settings (Hide avatars) in `chrome.storage.local`, and the options page that sets them |
 | `src/whatsapp-web/avatars.ts` | Hiding or showing WhatsApp Web's avatars |
+| `src/core/kept/`, `src/whatsapp-web/message-probe.ts`, `media-crypto.ts`, `recovered-messages.ts`, `src/extension/kept-store.ts`, `kept-service.ts`, `src/entrypoints/options/recovered.ts` | **Kept and Recovered Messages**: the Message Probe in WhatsApp Web's page world (its message store, media decryption), storing them in IndexedDB, showing Recovered Messages under their bubbles and on the options page |
 | `src/entrypoints/` | WXT entry points: content script (wiring), background worker (capture sessions, toolbar icon, auto-translation) and the options page (auto-translation settings and Hide avatars) |
 
 ## Permissions and privacy
@@ -277,6 +303,10 @@ Tests sit at two seams (see the spec's Testing Decisions in
   site (only if you choose an LLM translator) and the transcription API's site (only if you set one up).
 - A second content script runs in WhatsApp Web's own page world (the Audio Probe), to get voice notes'
   audio; it reads only audio the page made and sends nothing anywhere itself.
+- A third content script runs in WhatsApp Web's page world, the Message Probe, to recover deleted
+  messages. It reads WhatsApp Web's message store and downloads incoming media from WhatsApp's own
+  media server (`mmg.whatsapp.net`), as WhatsApp Web does. It sends nothing anywhere else.
+- `unlimitedStorage`: Kept Messages and their media, in the extension's IndexedDB on this computer.
 - `alarms`: restarts the Telegram bot's polling every minute after Chrome stopped the background worker.
 - `debugger`: captures the WhatsApp Web tab with `Page.captureScreenshot`, also in the background, and
   keeps it rendering meanwhile (see above and [ADR-0004](docs/adr/0004-capture-with-the-debugger.md)).
@@ -291,6 +321,10 @@ Tests sit at two seams (see the spec's Testing Decisions in
   none. The cost is that the extension can't see where Chrome saved the file, so the confirmation
   names the file and your Downloads folder (if Chrome is set to ask where to save, it is wherever you
   chose).
+
+**Recover deleted messages**, while it is on (the default), stores every message you receive in any
+Chat, with its media, in the extension's IndexedDB on this computer: for 3 days, or until you remove it
+once its sender has deleted it. It is sent nowhere.
 
 Chat Records make no network requests, and no message content or images are stored; Chat Records
 exist only on your clipboard and in files you download. Auto-translation, when on, sends the
@@ -483,6 +517,22 @@ Band show only the day.
 - [ ] A long PDF record finished while you are in another tab still downloads.
 - [ ] Screen joins show no thin line across the image (a 1px line at the joins was seen with the synthetic
       fixture in Chromium; check whether real WhatsApp Web does it too).
+
+## Manual smoke checklist (recover deleted messages, [ADR-0007](docs/adr/0007-recovering-deleted-messages.md))
+
+1. Reload WhatsApp Web. Within a few seconds, the options page's **Deleted messages** card says
+   "Keeping messages in WhatsApp Web", and its count of kept messages goes up.
+2. From another phone, send yourself a text, then delete it for everyone. In WhatsApp Web, under
+   "This message was deleted", an orange **Recovered** box shows the text. The options page lists it.
+3. Do the same with a photo, a voice note and a document: the box shows the photo, a player for the
+   voice note, and a link to the document. **Download** on the options page saves each one.
+4. Send and delete a message in a Chat that isn't open: it is listed on the options page, and its
+   box appears once you open the Chat.
+5. Make a Chat Record of a range with a recovered message: the Chat Record shows only "This message
+   was deleted", and the boxes come back after the run.
+6. **Remove** a recovered message on the options page: its box goes away in WhatsApp Web.
+7. Turn off **Keep messages to recover deleted ones**: the card says "Not keeping messages: keeping is
+   off", and new messages are not kept (the count stays the same).
 
 ## Manual smoke checklist (auto-translation)
 

@@ -52,6 +52,18 @@ _Avoid_: Speech recogniser, STT (in prose)
 The small part of the extension that runs in WhatsApp Web's own page world and hands the Chat Watcher a voice note's audio.
 _Avoid_: Hook, injector
 
+**Kept Message**:
+An incoming message, from any Chat, that the extension stored as WhatsApp Web received it, media included, so it can be recovered if its sender deletes it. Kept for 3 days unless it is deleted.
+_Avoid_: Cached message, backup, log
+
+**Recovered Message**:
+A Kept Message whose sender deleted it for everyone. Shown under its "This message was deleted" bubble and listed on the options page, until the user removes it.
+_Avoid_: Deleted message (that is WhatsApp's empty bubble), restored message
+
+**Message Probe**:
+The part of the extension that runs in WhatsApp Web's own page world and reads its message store: it hands over every new incoming message, decrypts its media, and says when one is deleted.
+_Avoid_: Hook, spy
+
 **Chat Watcher**:
 The part of the extension in WhatsApp Web that notices new messages in the Translated Chats, switching WhatsApp Web to one when its Chat list row shows something new, and types the Translation Bot's replies into them.
 _Avoid_: Listener, observer
