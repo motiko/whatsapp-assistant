@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { keyOfDataId } from '../core/kept/kept-message';
 import { decryptMedia, encryptMediaForTest, toBase64 } from './media-crypto';
 import { mediaUrl, readCapped, readMessage, watchMessageStore, type MessageStore, type StoreMessage } from './message-probe';
@@ -43,6 +43,18 @@ describe('reading a message from the store', () => {
     expect(seen?.media).toEqual({ type: 'image', directPath: '/v/x?y', mediaKey: 'a2V5', fileHash: 'aGFzaA==', size: 1000, mimeType: 'image/jpeg' });
   });
 
+  test("keeps a bot's reply, and other types, but not notifications", () => {
+    const bot = readMessage(incoming('B1', { type: 'rich_response', body: undefined, richResponse: { fragments: [{ text: 'Crack the eggs' }, { text: 'then stir' }] } }), chatName);
+    expect(bot?.message).toMatchObject({ type: 'rich_response', text: 'Crack the eggs\nthen stir' });
+    expect(readMessage(incoming('I1', { type: 'interactive', body: 'Pick one' }), chatName)?.message.text).toBe('Pick one');
+    expect(readMessage(incoming('N1', { type: 'notification_template' }), chatName)).toBeUndefined();
+    expect(readMessage(incoming('R1', { type: 'revoked' }), chatName)).toBeUndefined();
+  });
+
+  test("does not take a photo's body (its thumbnail) for text", () => {
+    expect(readMessage(incoming('P1', { type: 'image', body: '/9j/4AAQSkZJRg' }), chatName)?.message.text).toBeUndefined();
+  });
+
   test('does not download view-once media or media without keys', () => {
     const viewOnce = readMessage(incoming('K3', { type: 'image', directPath: '/v', mediaKey: 'a2V5', filehash: 'aA==', isViewOnce: true }), chatName);
     expect(viewOnce?.media).toBeUndefined();
@@ -76,6 +88,25 @@ describe('watching the store', () => {
     store.emit('add', { id: { id: 'P1', remote: 'joy@c.us' }, type: 'protocol', subtype: 'sender_revoke' });
     expect(deleted).toHaveLength(before);
     expect(seen).toEqual(['K1', 'K2']);
+  });
+
+  test('hands a message over again once an edit (or a streaming bot reply) settles', async () => {
+    vi.useFakeTimers();
+    try {
+      const store = fakeStore([]);
+      const seen: (string | undefined)[] = [];
+      watchMessageStore(store, { chatName, now: () => now, seen: (s) => seen.push(...s.map((x) => x.message.text)), deleted: () => {} });
+      const reply = incoming('B1', { type: 'rich_response', body: undefined, richResponse: { fragments: [{ text: 'Cr' }] } });
+      store.emit('add', reply);
+      reply.richResponse = { fragments: [{ text: 'Crack the' }] };
+      store.emit('change:richResponse', reply);
+      reply.richResponse = { fragments: [{ text: 'Crack the eggs' }] };
+      store.emit('change:richResponse', reply);
+      vi.advanceTimersByTime(1_000);
+      expect(seen).toEqual(['Cr', 'Crack the eggs']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('stops listening', () => {

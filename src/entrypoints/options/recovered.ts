@@ -7,7 +7,7 @@
 import { typeLabel } from '../../core/kept/kept-message';
 import { createSettingsStore } from '../../extension/settings';
 import { createKeptStore, probeStatusKey, recoveredKeysKey, type ProbeStatus, type Recovered } from '../../extension/kept-store';
-import { mediaElement } from '../../whatsapp-web/recovered-messages';
+import { mediaElement, textOf } from '../../whatsapp-web/recovered-messages';
 
 const time = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const megabytes = (bytes: number) => (bytes < 100 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
@@ -96,8 +96,7 @@ export function showRecoveredMessages(doc: Document): void {
         body.append(download);
       }
     }
-    if (message.text) body.append(doc.createTextNode(message.text));
-    else if (!message.media) body.append(doc.createTextNode(typeLabel(message.type)));
+    body.append(...textOf(doc, message));
     item.append(head, body);
     return item;
   }

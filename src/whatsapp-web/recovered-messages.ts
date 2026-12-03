@@ -122,6 +122,7 @@ function addStyle(doc: Document) {
 .${recoveredClass} img, .${recoveredClass} video { display: block; max-width: 100%; max-height: 320px; border-radius: 4px; margin-top: 4px; }
 .${recoveredClass} audio { display: block; width: 100%; margin-top: 4px; }
 .${recoveredClass} a { color: inherit; text-decoration: underline; }
+.${recoveredClass} .wa-assistant-first-version { margin-top: 4px; opacity: 0.75; font-size: 12.5px; }
 `;
   (doc.head ?? doc.documentElement).append(style);
 }
@@ -137,8 +138,21 @@ export function fill(box: HTMLElement, message: ShownMessage) {
   label.textContent = `Recovered · deleted ${message.deletedAt ? time(message.deletedAt) : ''}`.trim();
   box.append(label);
   box.append(mediaElement(doc, message) ?? '');
-  if (message.text) box.append(doc.createTextNode(message.text));
-  else if (!message.media) box.append(doc.createTextNode(typeLabel(message.type)));
+  box.append(...textOf(doc, message));
+}
+
+/** A message's text, with its first version when it was edited; its type when it has neither text nor media. */
+export function textOf(doc: Document, message: ShownMessage): Node[] {
+  const nodes: Node[] = [];
+  if (message.text) nodes.push(doc.createTextNode(message.text));
+  else if (!message.media) nodes.push(doc.createTextNode(typeLabel(message.type)));
+  if (message.originalText !== undefined && message.originalText !== message.text) {
+    const first = doc.createElement('div');
+    first.className = 'wa-assistant-first-version';
+    first.textContent = `Edited. First version: ${message.originalText}`;
+    nodes.push(first);
+  }
+  return nodes;
 }
 
 /** The media of a message as an element: a picture, a player, or a download link; a note when it wasn't kept. */

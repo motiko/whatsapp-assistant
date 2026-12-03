@@ -121,6 +121,11 @@ export function createKeptStore(
           const found = (await done(store.get(message.key))) as StoredMessage | undefined;
           if (found) {
             if (found.mediaState === 'pending') wanted.push(found.key);
+            // Edited (or streamed in): keep the latest text, and the first one once.
+            if (found.deletedAt === undefined && message.text !== undefined && message.text !== found.text) {
+              const originalText = found.originalText ?? found.text;
+              store.put({ ...found, text: message.text, ...(originalText !== undefined ? { originalText } : {}) } satisfies StoredMessage);
+            }
             return;
           }
           const mediaState: StoredMessage['mediaState'] = !message.media ? undefined : hasMedia ? 'pending' : { failed: noMedia ?? 'not downloaded' };

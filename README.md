@@ -150,8 +150,9 @@ can show you what the deleted message said or sent (see
 
 - It is on by default. On the options page, under **Deleted messages**, you can turn off **Keep
   messages to recover deleted ones**. The same card says whether it is working.
-- Each incoming message is kept as it arrives, with its photo, video, voice note, audio, sticker or
-  document. Media is downloaded from WhatsApp's media server and decrypted on your computer.
+- Each incoming message is kept as it arrives, bot replies included, with its photo, video, voice
+  note, audio, sticker or document. If it is edited, the latest text is kept and the first version is
+  shown with it. Media is downloaded from WhatsApp's media server and decrypted on your computer.
   Messages that aren't deleted are dropped 3 days after they were sent (WhatsApp allows deleting for
   everyone for about 2 days).
 - A deleted message shows **under its "This message was deleted" bubble**, in an orange box marked

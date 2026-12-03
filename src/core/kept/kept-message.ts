@@ -16,8 +16,10 @@ export interface KeptMessage {
   sentAt: number;
   /** WhatsApp's message type: chat, image, video, ptt, audio, document, sticker, location, vcard… */
   type: string;
-  /** Its text, or a media message's caption. */
+  /** Its text, or a media message's caption: the latest version, if it was edited (or streamed in, as a bot's reply). */
   text?: string;
+  /** Its first text, when it was later edited to `text`. */
+  originalText?: string;
   /** A media message's file. */
   media?: KeptMediaInfo;
 }
@@ -52,8 +54,30 @@ export const keepForMs = 3 * 24 * 60 * 60 * 1000;
 /** Media bigger than this is not downloaded (runtime messages carry it as base64, at most 64 MB). */
 export const maxMediaBytes = 40 * 1024 * 1024;
 
-/** Message types that are kept: what people write or send, not notifications. */
-export const keptTypes = ['chat', 'image', 'video', 'ptt', 'audio', 'document', 'sticker', 'location', 'vcard', 'multi_vcard', 'poll_creation'];
+/**
+ * Message types that are not kept: notifications and WhatsApp's own
+ * bookkeeping. Everything else is (a bot's `rich_response`, `interactive`,
+ * and types WhatsApp adds later), so no kind of message is missed.
+ */
+export const skippedTypes = [
+  'revoked',
+  'protocol',
+  'ciphertext',
+  'e2e_notification',
+  'gp2',
+  'notification',
+  'notification_template',
+  'broadcast_notification',
+  'newsletter_notification',
+  'call_log',
+  'pinned_message',
+  'biz_content_placeholder',
+  'reaction',
+  'poll_update',
+  'keep_in_chat',
+  'debug',
+  'unknown',
+];
 
 /** The message key in a bubble's `data-id`: the whole of it on current WhatsApp Web, `true_<chat>_<key>[_<member>]` on older pages. */
 export function keyOfDataId(dataId: string): string {
@@ -77,6 +101,9 @@ export function typeLabel(type: string): string {
     vcard: 'Contact',
     multi_vcard: 'Contacts',
     poll_creation: 'Poll',
+    rich_response: 'Bot reply',
+    album: 'Album',
+    interactive: 'Message',
   };
   return labels[type] ?? type;
 }

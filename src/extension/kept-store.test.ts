@@ -80,6 +80,18 @@ describe('Kept Messages', () => {
     expect(all.map((m) => [m.key, m.deletedAt !== undefined])).toEqual([['NEWER', false], ['OLDER', true]]);
   });
 
+  test('keeps the latest text of an edited message, and its first version', async () => {
+    const { store } = setup();
+    await store.add([{ message: text('A'), hasMedia: false }]);
+    await store.add([{ message: { ...text('A'), text: 'second' }, hasMedia: false }]);
+    await store.add([{ message: { ...text('A'), text: 'third' }, hasMedia: false }]);
+    expect((await store.get(['A']))[0]).toMatchObject({ text: 'third', originalText: 'text A' });
+    // Once deleted, the text stays as it was.
+    await store.markDeleted([{ key: 'A', chatId: 'joy@c.us', at: now }]);
+    await store.add([{ message: { ...text('A'), text: undefined }, hasMedia: false }]);
+    expect((await store.get(['A']))[0]).toMatchObject({ text: 'third' });
+  });
+
   test('notes media that could not be had', async () => {
     const { store } = setup();
     await store.add([{ message: photo('P'), hasMedia: true }, { message: photo('V'), hasMedia: false, noMedia: 'view-once media is not kept' }]);

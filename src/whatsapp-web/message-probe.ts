@@ -16,10 +16,12 @@
  * and `change:type` events, a revoked message's empty body and type
  * `revoked`, and the media attributes.
  */
-import { keepForMs, keptTypes, maxMediaBytes, type Deletion, type KeptMessage } from '../core/kept/kept-message';
+import { keepForMs, skippedTypes, maxMediaBytes, type Deletion, type KeptMessage } from '../core/kept/kept-message';
 import { decryptMedia, hasMediaKeys } from './media-crypto';
 
 const channel = 'wa-assistant-messages';
+/** How long a changing message must stay still before it is handed over again (a bot's reply streams in). */
+export const changeSettleMs = 1_000;
 const mediaServer = 'https://mmg.whatsapp.net';
 
 /** The parts of a WhatsApp Web message model the probe reads. Its attributes are getters on the model. */
@@ -38,6 +40,8 @@ export interface StoreMessage {
   lng?: unknown;
   loc?: unknown;
   pollName?: unknown;
+  /** A bot's reply: its text in fragments. */
+  richResponse?: { fragments?: { text?: unknown }[] };
   directPath?: unknown;
   mediaKey?: unknown;
   filehash?: unknown;
@@ -90,7 +94,7 @@ function deletedAt(message: StoreMessage, now: number): number {
 export function readMessage(message: StoreMessage, chatName: (chatId: string) => string | undefined): Seen | undefined {
   const key = message.id?.id;
   const type = message.type ?? '';
-  if (!key || message.id?.fromMe || !keptTypes.includes(type)) return undefined;
+  if (!key || !type || message.id?.fromMe || skippedTypes.includes(type)) return undefined;
   const chatId = idText(message.id?.remote);
   const sender =
     text(message.senderObj?.formattedName) ??
@@ -105,7 +109,10 @@ export function readMessage(message: StoreMessage, chatName: (chatId: string) =>
     const place = text(message.loc);
     if (place) body = body ? `${place} (${body})` : place;
   } else if (type === 'poll_creation') body = text(message.pollName);
-  else body = text(message.caption);
+  else if (type === 'rich_response') body = richText(message);
+  // A media message's `body` is its thumbnail, not text.
+  else if (hasMediaKeys(type)) body = text(message.caption);
+  else body = text(message.caption) ?? text(message.body);
   const kept: KeptMessage = {
     key,
     chatId,
@@ -126,6 +133,13 @@ export function readMessage(message: StoreMessage, chatName: (chatId: string) =>
   if (size > maxMediaBytes) return { message: kept, noMedia: `too large to keep (${Math.round(size / 1024 / 1024)} MB)` };
   if (!directPath || !mediaKey || !fileHash) return { message: kept, noMedia: 'WhatsApp Web had no keys for its media' };
   return { message: kept, media: { type, directPath, mediaKey, fileHash, size, mimeType } };
+}
+
+/** A bot's reply's text, from its fragments (checked on the real page, 2026-12-03). */
+function richText(message: StoreMessage): string | undefined {
+  const fragments = message.richResponse?.fragments;
+  if (!Array.isArray(fragments)) return text(message.body);
+  return text(fragments.map((fragment) => (typeof fragment?.text === 'string' ? fragment.text : '')).join('\n').trim());
 }
 
 /**
@@ -185,16 +199,39 @@ export function watchMessageStore(
     const seen = read(message);
     if (seen) options.seen([seen]);
   };
+  // A message changes after it came: edited, or a bot's reply streamed in.
+  // It is handed over again (once the changes settle), so the latest text is kept.
+  const changed = new Map<StoreMessage, ReturnType<typeof setTimeout>>();
+  const onChange = (message: StoreMessage) => {
+    clearTimeout(changed.get(message));
+    changed.set(
+      message,
+      setTimeout(() => {
+        changed.delete(message);
+        const seen = read(message);
+        if (seen) options.seen([seen]);
+      }, changeSettleMs),
+    );
+  };
   const onType = (message: StoreMessage) => {
     const gone = message.type === 'revoked' ? deletion(message) : undefined;
-    if (gone) options.deleted([gone]);
+    if (gone) {
+      clearTimeout(changed.get(message));
+      changed.delete(message);
+      options.deleted([gone]);
+    } else onChange(message);
   };
+  const changeEvents = ['change:body', 'change:caption', 'change:richResponse'];
   store.on('add', onAdd);
   store.on('change:type', onType);
+  for (const event of changeEvents) store.on(event, onChange);
   return {
     stop() {
       store.off?.('add', onAdd);
       store.off?.('change:type', onType);
+      for (const event of changeEvents) store.off?.(event, onChange);
+      for (const timer of changed.values()) clearTimeout(timer);
+      changed.clear();
     },
   };
 }
