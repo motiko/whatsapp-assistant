@@ -80,6 +80,16 @@ describe('Recovered Messages in place', () => {
     view.stop();
   });
 
+  test("shows an edited message's first version", async () => {
+    const doc = await loadSnapshot(modernChat);
+    const view = createRecoveredView(doc, { load: async (keys) => keys.map((key) => message(key, { text: 'latest', originalText: 'first' })) });
+    view.setKeys(['3EB0A1B2C3D4E5F60002']);
+    await settle();
+    expect(boxes(doc)[0]!.textContent).toContain('latest');
+    expect(boxes(doc)[0]!.textContent).toContain('Edited. First version: first');
+    view.stop();
+  });
+
   test('hidden boxes take no space (for Chat Records)', async () => {
     const doc = await loadSnapshot(modernChat);
     const view = createRecoveredView(doc, { load: async (keys) => keys.map((key) => message(key)) });

@@ -42,6 +42,21 @@ describe('Kept Messages', () => {
     expect(announced.at(-1)?.sort()).toEqual(['A', 'P']);
   });
 
+  test("a message replaced by a placeholder with its own key is shown under the placeholder's key", async () => {
+    const { store, announced } = setup();
+    await store.add([{ message: text('ORIGINAL'), hasMedia: false }]);
+    expect(await store.markDeleted([{ key: 'ORIGINAL', shownKey: 'PLACEHOLDER', chatId: 'joy@c.us', at: now }])).toBe(1);
+    expect(announced.at(-1)).toEqual(['PLACEHOLDER']);
+    expect((await store.get(['PLACEHOLDER'])).map((m) => m.text)).toEqual(['text ORIGINAL']);
+    expect((await store.get(['ORIGINAL'])).map((m) => m.shownKey)).toEqual(['PLACEHOLDER']);
+
+    // A placeholder key naming another kept message is not taken.
+    await store.add([{ message: text('SECOND'), hasMedia: false }, { message: text('OTHER'), hasMedia: false }]);
+    await store.markDeleted([{ key: 'SECOND', shownKey: 'OTHER', chatId: 'joy@c.us', at: now }]);
+    expect((await store.get(['OTHER'])).map((m) => m.text)).toEqual(['text OTHER']);
+    expect(announced.at(-1)?.sort()).toEqual(['PLACEHOLDER', 'SECOND']);
+  });
+
   test('drops messages not deleted after 3 days, keeps Recovered Messages until removed', async () => {
     const { store, announced } = setup();
     await store.add([
@@ -70,6 +85,26 @@ describe('Kept Messages', () => {
     const { store } = setup();
     await store.add([{ message: photo('P'), hasMedia: true }]);
     await expect(store.putMedia('P', new Blob([new Uint8Array(40 * 1024 * 1024 + 1)]))).rejects.toThrow(/too large/);
+  });
+
+  test('lists every kept message, newest sent first, deleted or not', async () => {
+    const { store } = setup();
+    await store.add([{ message: text('OLDER', now - 2 * day), hasMedia: false }, { message: text('NEWER'), hasMedia: false }]);
+    await store.markDeleted([{ key: 'OLDER', chatId: 'joy@c.us', at: now }]);
+    const all = await store.all();
+    expect(all.map((m) => [m.key, m.deletedAt !== undefined])).toEqual([['NEWER', false], ['OLDER', true]]);
+  });
+
+  test('keeps the latest text of an edited message, and its first version', async () => {
+    const { store } = setup();
+    await store.add([{ message: text('A'), hasMedia: false }]);
+    await store.add([{ message: { ...text('A'), text: 'second' }, hasMedia: false }]);
+    await store.add([{ message: { ...text('A'), text: 'third' }, hasMedia: false }]);
+    expect((await store.get(['A']))[0]).toMatchObject({ text: 'third', originalText: 'text A' });
+    // Once deleted, the text stays as it was.
+    await store.markDeleted([{ key: 'A', chatId: 'joy@c.us', at: now }]);
+    await store.add([{ message: { ...text('A'), text: undefined }, hasMedia: false }]);
+    expect((await store.get(['A']))[0]).toMatchObject({ text: 'third' });
   });
 
   test('notes media that could not be had', async () => {

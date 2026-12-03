@@ -16,8 +16,10 @@ export interface KeptMessage {
   sentAt: number;
   /** WhatsApp's message type: chat, image, video, ptt, audio, document, sticker, location, vcard… */
   type: string;
-  /** Its text, or a media message's caption. */
+  /** Its text, or a media message's caption: the latest version, if it was edited (or streamed in, as a bot's reply). */
   text?: string;
+  /** Its first text, when it was later edited to `text`. */
+  originalText?: string;
   /** A media message's file. */
   media?: KeptMediaInfo;
 }
@@ -34,13 +36,23 @@ export interface KeptMediaInfo {
 export interface StoredMessage extends KeptMessage {
   /** When it was deleted for everyone, ms since the epoch; absent while it wasn't. */
   deletedAt?: number;
+  /** The key of the "This message was deleted" placeholder WhatsApp Web shows in its place, when it isn't the message's own (see Deletion). */
+  shownKey?: string;
   /** Its media's state: kept (its blob is stored apart), still to fetch, or why it couldn't be had. */
   mediaState?: 'kept' | 'pending' | { failed: string };
 }
 
 /** A Kept Message deleted for everyone: when. */
 export interface Deletion {
+  /** The deleted message's key. */
   key: string;
+  /**
+   * The key of the placeholder WhatsApp Web shows in its place (its bubble's
+   * `data-id`), when it differs: an incoming message deleted for everyone is
+   * replaced by a new `revoked` message with its own key, pointing back at the
+   * deleted one (checked on the real page, 2026-12-03).
+   */
+  shownKey?: string;
   /** The Chat the deletion came in: it only counts for a kept message of that Chat. */
   chatId: string;
   at: number;
@@ -52,8 +64,30 @@ export const keepForMs = 3 * 24 * 60 * 60 * 1000;
 /** Media bigger than this is not downloaded (runtime messages carry it as base64, at most 64 MB). */
 export const maxMediaBytes = 40 * 1024 * 1024;
 
-/** Message types that are kept: what people write or send, not notifications. */
-export const keptTypes = ['chat', 'image', 'video', 'ptt', 'audio', 'document', 'sticker', 'location', 'vcard', 'multi_vcard', 'poll_creation'];
+/**
+ * Message types that are not kept: notifications and WhatsApp's own
+ * bookkeeping. Everything else is (a bot's `rich_response`, `interactive`,
+ * and types WhatsApp adds later), so no kind of message is missed.
+ */
+export const skippedTypes = [
+  'revoked',
+  'protocol',
+  'ciphertext',
+  'e2e_notification',
+  'gp2',
+  'notification',
+  'notification_template',
+  'broadcast_notification',
+  'newsletter_notification',
+  'call_log',
+  'pinned_message',
+  'biz_content_placeholder',
+  'reaction',
+  'poll_update',
+  'keep_in_chat',
+  'debug',
+  'unknown',
+];
 
 /** The message key in a bubble's `data-id`: the whole of it on current WhatsApp Web, `true_<chat>_<key>[_<member>]` on older pages. */
 export function keyOfDataId(dataId: string): string {
@@ -77,6 +111,9 @@ export function typeLabel(type: string): string {
     vcard: 'Contact',
     multi_vcard: 'Contacts',
     poll_creation: 'Poll',
+    rich_response: 'Bot reply',
+    album: 'Album',
+    interactive: 'Message',
   };
   return labels[type] ?? type;
 }

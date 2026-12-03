@@ -186,6 +186,16 @@
           <button type="button" id="remove-all-recovered" class="link" hidden>Remove all</button>
         </div>
         <ul id="recovered-list" class="recovered-list"></ul>
+        <details class="advanced" id="all-kept">
+          <summary>Show all kept messages</summary>
+          <p class="hint">
+            Every message kept now, deleted or not, by Chat, newest first. Ones not deleted go 3 days after they were
+            sent. Deleted ones say when they were deleted.
+            <button type="button" id="refresh-kept" class="link">Refresh</button>
+          </p>
+          <p class="note" id="all-kept-empty" hidden>No messages kept yet.</p>
+          <div id="all-kept-list"></div>
+        </details>
       </section>
 
       <section class="card">

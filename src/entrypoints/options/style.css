@@ -180,3 +180,5 @@ button.remove { color: var(--muted); }
 .recovered-body img, .recovered-body video { display: block; max-width: 100%; max-height: 360px; border-radius: 6px; margin-top: 4px; }
 .recovered-body audio { display: block; width: 100%; margin-top: 4px; }
 .recovered-body .media-note { color: var(--muted); font-size: 13px; }
+.kept-chat h3 { font-size: 14px; margin: 14px 0 0; }
+.recovered-body .wa-assistant-first-version { margin-top: 4px; color: var(--muted); font-size: 13px; }
