@@ -41,6 +41,8 @@ export interface StoredMessage extends KeptMessage {
 /** A Kept Message deleted for everyone: when. */
 export interface Deletion {
   key: string;
+  /** The Chat the deletion came in: it only counts for a kept message of that Chat. */
+  chatId: string;
   at: number;
 }
 

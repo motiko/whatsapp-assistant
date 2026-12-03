@@ -164,7 +164,7 @@ export function watchMessageStore(
   };
   const deletion = (message: StoreMessage): Deletion | undefined => {
     const key = deletedKey(message);
-    return key ? { key, at: deletedAt(message, now()) } : undefined;
+    return key ? { key, chatId: idText(message.id?.remote), at: deletedAt(message, now()) } : undefined;
   };
 
   const existing = store.getModelsArray();
@@ -195,6 +195,20 @@ export function watchMessageStore(
       store.off?.('change:type', onType);
     },
   };
+}
+
+/**
+ * The URL of a media file on WhatsApp's media server. `directPath` comes in
+ * the sender's message, so it must be a plain path there: anything that
+ * would make the URL point at another host is refused.
+ */
+export function mediaUrl(directPath: string): string {
+  if (!directPath.startsWith('/') || directPath.startsWith('//') || /[@\\\s]/.test(directPath)) {
+    throw new Error('its media path is not on WhatsApp\'s media server');
+  }
+  const url = new URL(directPath, mediaServer);
+  if (url.origin !== mediaServer) throw new Error('its media path is not on WhatsApp\'s media server');
+  return url.href;
 }
 
 type Request = { kind: 'start'; id: number } | { kind: 'stop'; id: number } | { kind: 'media'; id: number; key: string };
@@ -262,9 +276,13 @@ export function installMessageProbe(win: Window & typeof globalThis): void {
   async function media(key: string): Promise<Blob> {
     const found = keys.get(key);
     if (!found) throw new Error('its media keys are no longer known (WhatsApp Web was reloaded)');
-    const response = await win.fetch(mediaServer + found.directPath);
+    const response = await win.fetch(mediaUrl(found.directPath), { credentials: 'omit', redirect: 'error' });
     if (!response.ok) throw new Error(`WhatsApp's media server answered ${response.status}`);
-    const plain = await decryptMedia(await response.arrayBuffer(), found, win.crypto.subtle);
+    // The size a message states is the sender's word; the cap holds for what actually comes.
+    if (Number(response.headers.get('content-length') ?? 0) > maxMediaBytes + 64) throw new Error('too large to keep');
+    const encrypted = await response.arrayBuffer();
+    if (encrypted.byteLength > maxMediaBytes + 64) throw new Error('too large to keep');
+    const plain = await decryptMedia(encrypted, found, win.crypto.subtle);
     return new win.Blob([plain], { type: found.mimeType });
   }
 

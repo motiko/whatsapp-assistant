@@ -8,7 +8,7 @@
  * `chrome.storage.local` (`recoveredKeysKey`), keys only, so the WhatsApp Web
  * content script knows which bubbles to fill in.
  */
-import { keepForMs, type Deletion, type KeptMessage, type StoredMessage } from '../core/kept/kept-message';
+import { keepForMs, maxMediaBytes, type Deletion, type KeptMessage, type StoredMessage } from '../core/kept/kept-message';
 
 export const recoveredKeysKey = 'keptMessages.recovered';
 /** Whether the Message Probe is working, for the options page: `{ ok: boolean, detail?: string, at: number }`. */
@@ -131,6 +131,7 @@ export function createKeptStore(
     },
 
     async putMedia(key, blob) {
+      if (blob.size > maxMediaBytes) throw new Error('too large to keep');
       const tx = (await database()).transaction([messages, media], 'readwrite');
       const found = (await done(tx.objectStore(messages).get(key))) as StoredMessage | undefined;
       if (found) {
@@ -149,9 +150,10 @@ export function createKeptStore(
       const store = tx.objectStore(messages);
       let marked = 0;
       await Promise.all(
-        deletions.map(async ({ key, at }) => {
+        deletions.map(async ({ key, chatId, at }) => {
           const found = (await done(store.get(key))) as StoredMessage | undefined;
-          if (!found || found.deletedAt !== undefined) return;
+          // Only a deletion in the message's own Chat counts: a key named from elsewhere deletes nothing.
+          if (!found || found.deletedAt !== undefined || found.chatId !== chatId) return;
           store.put({ ...found, deletedAt: at });
           marked++;
         }),

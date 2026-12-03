@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { keyOfDataId } from '../core/kept/kept-message';
 import { decryptMedia, encryptMediaForTest, toBase64 } from './media-crypto';
-import { readMessage, watchMessageStore, type MessageStore, type StoreMessage } from './message-probe';
+import { mediaUrl, readMessage, watchMessageStore, type MessageStore, type StoreMessage } from './message-probe';
 
 const now = Date.UTC(2026, 11, 3, 12);
 const chatName = (id: string) => (id === 'joy@c.us' ? 'Joy' : undefined);
@@ -60,7 +60,7 @@ describe('watching the store', () => {
     watchMessageStore(store, { chatName, now: () => now, seen: (s) => seen.push(...s.map((x) => x.message.key)), deleted: (d) => deleted.push(...d) });
 
     expect(seen).toEqual(['K1']);
-    expect(deleted).toEqual([{ key: 'K0', at: now - 5000 }]);
+    expect(deleted).toEqual([{ key: 'K0', chatId: '', at: now - 5000 }]);
 
     const k2 = incoming('K2');
     store.emit('add', k2);
@@ -69,11 +69,11 @@ describe('watching the store', () => {
     // Deleted for everyone: the message turns `revoked` in place, its text gone.
     Object.assign(k2, { type: 'revoked', body: undefined, revokeTimestamp: undefined });
     store.emit('change:type', k2);
-    expect(deleted.at(-1)).toEqual({ key: 'K2', at: now });
+    expect(deleted.at(-1)).toEqual({ key: 'K2', chatId: 'joy@c.us', at: now });
 
     // Or a revoke protocol message names it.
-    store.emit('add', { id: { id: 'P1' }, type: 'protocol', subtype: 'sender_revoke', protocolMessageKey: { id: 'K1' } });
-    expect(deleted.at(-1)).toEqual({ key: 'K1', at: now });
+    store.emit('add', { id: { id: 'P1', remote: 'joy@c.us' }, type: 'protocol', subtype: 'sender_revoke', protocolMessageKey: { id: 'K1' } });
+    expect(deleted.at(-1)).toEqual({ key: 'K1', chatId: 'joy@c.us', at: now });
     expect(seen).toEqual(['K1', 'K2']);
   });
 
@@ -98,6 +98,15 @@ describe('media', () => {
 
     expect(new TextDecoder().decode(decrypted)).toBe('a photo, honestly');
     await expect(decryptMedia(encrypted, { mediaKey, type: 'image', fileHash: 'd3Jvbmc=' })).rejects.toThrow(/hash/);
+  });
+});
+
+describe('media URLs', () => {
+  test("stay on WhatsApp's media server, whatever path the sender's message names", () => {
+    expect(mediaUrl('/v/t62.7118-24/abc.enc?ccb=11-4&oh=x&oe=y')).toBe('https://mmg.whatsapp.net/v/t62.7118-24/abc.enc?ccb=11-4&oh=x&oe=y');
+    for (const path of ['@evil.example/x', '//evil.example/x', 'evil.example/x', '/\\evil.example/x', '/x@evil.example', 'https://evil.example/x']) {
+      expect(() => mediaUrl(path), path).toThrow(/media server/);
+    }
   });
 });
 

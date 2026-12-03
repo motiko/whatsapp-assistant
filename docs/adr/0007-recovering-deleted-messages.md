@@ -16,6 +16,7 @@ Accepted costs:
 - **It can break with any WhatsApp Web update.** If the probe can't find the message collection, nothing is kept; the options page says whether the probe is working. The Chat Records and auto-translation don't depend on it.
 - **Only what WhatsApp Web saw.** A message sent and deleted while WhatsApp Web was closed, or before this feature was installed, can't be recovered. Neither can the user's own messages (they are not kept), view-once media (not downloaded), or media over 40 MB (only its description is kept).
 - **Everything incoming is stored for 3 days**, media included, so disk use grows with how much media the Chats get. The options page shows how much is kept.
+- **A message's media path and size are the sender's word.** The probe only fetches paths on `mmg.whatsapp.net` (no other host, no credentials, no redirects) and holds the 40 MB cap against the bytes that actually come, not the size the message states. A deletion only counts for a kept message of the Chat it came in.
 - **The page can answer for the probe**, as for the Audio Probe (ADR-0006): any script in WhatsApp Web could post fake Kept Messages. The page is WhatsApp Web itself.
 - **The data-id match is by message key.** A recovered box is placed under the bubble whose `data-id` holds the message's key (WhatsApp Web's current markup holds only the key; the older one `true_/false_<chat>_<key>`).
 - **No network requests leave WhatsApp's own servers**: media comes from `mmg.whatsapp.net` and nothing kept is sent anywhere.

@@ -31,9 +31,9 @@ describe('Kept Messages', () => {
     await store.add([{ message: text('A'), hasMedia: false }, { message: photo('P'), hasMedia: true }, { message: text('B'), hasMedia: false }]);
     await store.putMedia('P', new Blob(['abc'], { type: 'image/jpeg' }));
 
-    expect(await store.markDeleted([{ key: 'A', at: now - 10 }, { key: 'P', at: now }, { key: 'UNKNOWN', at: now }])).toBe(2);
+    expect(await store.markDeleted([{ key: 'A', chatId: 'joy@c.us', at: now - 10 }, { key: 'P', chatId: 'joy@c.us', at: now }, { key: 'UNKNOWN', chatId: 'joy@c.us', at: now }])).toBe(2);
     // A second report of the same deletion changes nothing.
-    expect(await store.markDeleted([{ key: 'A', at: now }])).toBe(0);
+    expect(await store.markDeleted([{ key: 'A', chatId: 'joy@c.us', at: now }])).toBe(0);
 
     const recovered = await store.recovered();
     expect(recovered.map((m) => m.key)).toEqual(['P', 'A']);
@@ -49,7 +49,7 @@ describe('Kept Messages', () => {
       { message: text('GONE', now - 4 * day), hasMedia: false },
       { message: text('NEW'), hasMedia: false },
     ]);
-    await store.markDeleted([{ key: 'GONE', at: now - 3 * day }]);
+    await store.markDeleted([{ key: 'GONE', chatId: 'joy@c.us', at: now - 3 * day }]);
 
     await store.prune();
     expect((await store.get(['OLD', 'GONE', 'NEW'])).map((m) => m.key).sort()).toEqual(['GONE', 'NEW']);
@@ -57,6 +57,19 @@ describe('Kept Messages', () => {
     await store.remove(['GONE']);
     expect(await store.recovered()).toEqual([]);
     expect(announced.at(-1)).toEqual([]);
+  });
+
+  test('a deletion only counts in the message\'s own Chat', async () => {
+    const { store } = setup();
+    await store.add([{ message: text('A'), hasMedia: false }]);
+    expect(await store.markDeleted([{ key: 'A', chatId: 'mallory@c.us', at: now }])).toBe(0);
+    expect(await store.recovered()).toEqual([]);
+  });
+
+  test('refuses media over the cap, whatever size the message stated', async () => {
+    const { store } = setup();
+    await store.add([{ message: photo('P'), hasMedia: true }]);
+    await expect(store.putMedia('P', new Blob([new Uint8Array(40 * 1024 * 1024 + 1)]))).rejects.toThrow(/too large/);
   });
 
   test('notes media that could not be had', async () => {
