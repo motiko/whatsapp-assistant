@@ -72,6 +72,14 @@ describe('Kept Messages', () => {
     await expect(store.putMedia('P', new Blob([new Uint8Array(40 * 1024 * 1024 + 1)]))).rejects.toThrow(/too large/);
   });
 
+  test('lists every kept message, newest sent first, deleted or not', async () => {
+    const { store } = setup();
+    await store.add([{ message: text('OLDER', now - 2 * day), hasMedia: false }, { message: text('NEWER'), hasMedia: false }]);
+    await store.markDeleted([{ key: 'OLDER', chatId: 'joy@c.us', at: now }]);
+    const all = await store.all();
+    expect(all.map((m) => [m.key, m.deletedAt !== undefined])).toEqual([['NEWER', false], ['OLDER', true]]);
+  });
+
   test('notes media that could not be had', async () => {
     const { store } = setup();
     await store.add([{ message: photo('P'), hasMedia: true }, { message: photo('V'), hasMedia: false, noMedia: 'view-once media is not kept' }]);

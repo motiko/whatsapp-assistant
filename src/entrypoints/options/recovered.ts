@@ -19,6 +19,9 @@ export function showRecoveredMessages(doc: Document): void {
   const usage = $('keep-usage');
   const removeAll = $<HTMLButtonElement>('remove-all-recovered');
   const list = $<HTMLUListElement>('recovered-list');
+  const allKept = $<HTMLDetailsElement>('all-kept');
+  const allKeptList = $('all-kept-list');
+  const allKeptEmpty = $('all-kept-empty');
   const store = createKeptStore();
   const settings = createSettingsStore();
   let urls: string[] = [];
@@ -51,50 +54,80 @@ export function showRecoveredMessages(doc: Document): void {
     shown = recovered;
     usage.textContent = `${used.kept} message${used.kept === 1 ? '' : 's'} kept (${megabytes(used.bytes)} of media), ${used.recovered} recovered.`;
     removeAll.hidden = recovered.length === 0;
-    list.replaceChildren(
-      ...recovered.map((message) => {
-        const item = doc.createElement('li');
-        const head = doc.createElement('div');
-        head.className = 'recovered-head';
-        const chat = doc.createElement('span');
-        chat.className = 'chat';
-        chat.textContent = message.chatName === message.sender ? message.chatName : `${message.sender} · ${message.chatName}`;
-        const when = doc.createElement('span');
-        when.className = 'when';
-        when.textContent = `sent ${time(message.sentAt)}, deleted ${time(message.deletedAt!)}`;
-        const remove = doc.createElement('button');
-        remove.type = 'button';
-        remove.className = 'remove';
-        remove.textContent = 'Remove';
-        remove.addEventListener('click', () => void store.remove([message.key]).then(render));
-        head.append(chat, when, remove);
+    list.replaceChildren(...recovered.map(item));
+    if (allKept.open) await renderAll();
+  }
 
-        const body = doc.createElement('div');
-        body.className = 'recovered-body';
-        let mediaUrl: string | undefined;
-        if (message.blob) {
-          mediaUrl = URL.createObjectURL(message.blob);
-          urls.push(mediaUrl);
-        }
-        const media = mediaElement(doc, { ...message, ...(mediaUrl ? { mediaUrl } : {}) });
-        if (media) {
-          if (!mediaUrl) media.className = 'media-note';
-          body.append(media);
-          if (mediaUrl && !(media instanceof HTMLAnchorElement) && !media.querySelector('a')) {
-            const download = doc.createElement('a');
-            download.href = mediaUrl;
-            download.download = message.media?.fileName ?? `${typeLabel(message.type)} ${message.key}`;
-            download.textContent = 'Download';
-            body.append(download);
-          }
-        }
-        if (message.text) body.append(doc.createTextNode(message.text));
-        else if (!message.media) body.append(doc.createTextNode(typeLabel(message.type)));
-        item.append(head, body);
-        return item;
+  /** One message: its Chat and sender, times, media and text, and Remove. */
+  function item(message: Recovered): HTMLLIElement {
+    const item = doc.createElement('li');
+    const head = doc.createElement('div');
+    head.className = 'recovered-head';
+    const chat = doc.createElement('span');
+    chat.className = 'chat';
+    chat.textContent = message.chatName === message.sender ? message.chatName : `${message.sender} · ${message.chatName}`;
+    const when = doc.createElement('span');
+    when.className = 'when';
+    when.textContent = `sent ${time(message.sentAt)}${message.deletedAt !== undefined ? `, deleted ${time(message.deletedAt)}` : ''}`;
+    if (message.deletedAt !== undefined) item.classList.add('deleted');
+    const remove = doc.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove';
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', () => void store.remove([message.key]).then(render));
+    head.append(chat, when, remove);
+
+    const body = doc.createElement('div');
+    body.className = 'recovered-body';
+    let mediaUrl: string | undefined;
+    if (message.blob) {
+      mediaUrl = URL.createObjectURL(message.blob);
+      urls.push(mediaUrl);
+    }
+    const media = mediaElement(doc, { ...message, ...(mediaUrl ? { mediaUrl } : {}) });
+    if (media) {
+      if (!mediaUrl) media.className = 'media-note';
+      body.append(media);
+      if (mediaUrl && !(media instanceof HTMLAnchorElement) && !media.querySelector('a')) {
+        const download = doc.createElement('a');
+        download.href = mediaUrl;
+        download.download = message.media?.fileName ?? `${typeLabel(message.type)} ${message.key}`;
+        download.textContent = 'Download';
+        body.append(download);
+      }
+    }
+    if (message.text) body.append(doc.createTextNode(message.text));
+    else if (!message.media) body.append(doc.createTextNode(typeLabel(message.type)));
+    item.append(head, body);
+    return item;
+  }
+
+  /** Every kept message, by Chat (the Chat with the newest message first), newest first within each. */
+  async function renderAll() {
+    const kept = await store.all();
+    const chats = new Map<string, Recovered[]>();
+    for (const message of kept) chats.set(message.chatId, [...(chats.get(message.chatId) ?? []), message]);
+    allKeptList.replaceChildren(
+      ...Array.from(chats.values(), (messages) => {
+        const group = doc.createElement('section');
+        group.className = 'kept-chat';
+        const heading = doc.createElement('h3');
+        heading.textContent = `${messages[0]!.chatName} (${messages.length})`;
+        const list = doc.createElement('ul');
+        list.className = 'recovered-list';
+        list.append(...messages.map(item));
+        group.append(heading, list);
+        return group;
       }),
     );
+    allKeptEmpty.hidden = kept.length > 0;
   }
+
+  allKept.addEventListener('toggle', () => {
+    if (allKept.open) void renderAll();
+    else allKeptList.replaceChildren();
+  });
+  $('refresh-kept').addEventListener('click', () => void render());
 
   removeAll.addEventListener('click', () => void store.remove(shown.map((message) => message.key)).then(render));
 

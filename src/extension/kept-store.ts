@@ -31,6 +31,8 @@ export interface KeptStore {
   markDeleted(deletions: Deletion[]): Promise<number>;
   /** The Recovered Messages, newest deletion first, with their media. */
   recovered(): Promise<Recovered[]>;
+  /** Every kept message, deleted or not, newest sent first, with their media. */
+  all(): Promise<Recovered[]>;
   /** These kept messages, with their media. */
   get(keys: string[]): Promise<Recovered[]>;
   remove(keys: string[]): Promise<void>;
@@ -166,6 +168,12 @@ export function createKeptStore(
     async recovered() {
       const found = (await all()).filter((message) => message.deletedAt !== undefined);
       found.sort((a, b) => b.deletedAt! - a.deletedAt!);
+      return withMedia(found);
+    },
+
+    async all() {
+      const found = await all();
+      found.sort((a, b) => b.sentAt - a.sentAt);
       return withMedia(found);
     },
 

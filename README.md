@@ -158,7 +158,8 @@ can show you what the deleted message said or sent (see
   **Recovered**. It is never part of a Chat Record: the boxes are hidden while one is made.
 - The **Deleted messages** card lists every recovered message, newest deletion first: Chat, sender,
   when it was sent and deleted, its text or media, and **Download** and **Remove**. The card also
-  shows how much is kept.
+  shows how much is kept. **Show all kept messages**, below the list, opens every kept message,
+  deleted or not, grouped by Chat and newest first, with the same previews and buttons.
 - Some messages can't be recovered: ones sent and deleted while WhatsApp Web was closed or before
   this feature existed, your own messages, view-once media, and files over 40 MB (only their type is
   shown). A message's media can also be missing if WhatsApp's server no longer had it.
