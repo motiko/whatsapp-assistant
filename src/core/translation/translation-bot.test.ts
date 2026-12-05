@@ -37,6 +37,9 @@ function fakeTelegram() {
       voices.push({ chatId, size: audio.size, ...(options.replyTo ? { replyTo: options.replyTo } : {}) });
       return id;
     },
+    async sendFile() {
+      throw new Error('the Translation Bot sends no files');
+    },
     async downloadFile(fileId) {
       const file = files.get(fileId);
       if (!file) throw new Error(`no file ${fileId}`);

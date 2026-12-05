@@ -173,6 +173,10 @@ can show you what the deleted message said or sent (see
   when it was sent and deleted, its text or media, and **Download** and **Remove**. The card also
   shows how much is kept. **Show all kept messages**, below the list, opens every kept message,
   deleted or not, grouped by Chat and newest first, with the same previews and buttons.
+- **Send deleted messages to my Telegram chat**, on the same card, sends each newly recovered message,
+  with its media, to the Telegram chat linked under Auto-translation. Turn it on in one browser only,
+  the one that is always open (such as an always-on Mac), so each one arrives once; messages deleted
+  over a day before are not sent.
 - Some messages can't be recovered: ones sent and deleted while WhatsApp Web was closed or before
   this feature existed, your own messages, view-once media, and files over 40 MB (only their type is
   shown). A message's media can also be missing if WhatsApp's server no longer had it.
@@ -342,7 +346,9 @@ Tests sit at two seams (see the spec's Testing Decisions in
 
 **Recover deleted messages**, while it is on (the default), stores every message you receive in any
 Chat, with its media, in the extension's IndexedDB on this computer: for 3 days, or until you remove it
-once its sender has deleted it. It is sent nowhere.
+once its sender has deleted it. It is sent nowhere, unless you turn on **Send deleted messages to my
+Telegram chat**: then each recovered message, with its media, goes through Telegram's Bot API to your
+linked Telegram chat.
 
 Chat Records make no network requests, and no message content or images are stored; Chat Records
 exist only on your clipboard and in files you download. Auto-translation, when on, sends the

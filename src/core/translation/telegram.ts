@@ -15,9 +15,26 @@ export interface Telegram {
   username(): Promise<string>;
   /** Sends a voice note (OGG/Opus); resolves with its message id. */
   sendVoice(chatId: string, audio: Blob, options?: { replyTo?: number }): Promise<number>;
+  /**
+   * Sends a file as Telegram shows its kind best: a photo, video, voice note
+   * (OGG/Opus), audio file or document; resolves with its message id. At most
+   * 50 MB (10 MB for a photo).
+   */
+  sendFile(chatId: string, file: Blob, options: { as: FileKind; fileName?: string; caption?: string; replyTo?: number }): Promise<number>;
   /** Downloads a file a message carries (a voice note…), by its `file_id`; at most 20 MB. */
   downloadFile(fileId: string): Promise<Blob>;
 }
+
+/** How a file is sent: each kind has its own Bot API method and field. */
+export type FileKind = 'photo' | 'video' | 'voice' | 'audio' | 'document';
+
+const fileMethods: Record<FileKind, string> = {
+  photo: 'sendPhoto',
+  video: 'sendVideo',
+  voice: 'sendVoice',
+  audio: 'sendAudio',
+  document: 'sendDocument',
+};
 
 /** A voice note or audio file in a Telegram message. */
 export interface TelegramAudio {
@@ -117,6 +134,14 @@ export function createTelegram(token: string, fetchFn: Fetch = (url, init) => fe
       form.append('voice', audio, 'voice.ogg');
       if (options.replyTo) form.append('reply_parameters', JSON.stringify({ message_id: options.replyTo, allow_sending_without_reply: true }));
       return (await call<{ message_id: number }>('sendVoice', form)).message_id;
+    },
+    async sendFile(chatId, file, options) {
+      const form = new FormData();
+      form.append('chat_id', chatId);
+      form.append(options.as, file, options.fileName ?? options.as);
+      if (options.caption) form.append('caption', options.caption);
+      if (options.replyTo) form.append('reply_parameters', JSON.stringify({ message_id: options.replyTo, allow_sending_without_reply: true }));
+      return (await call<{ message_id: number }>(fileMethods[options.as], form)).message_id;
     },
     async downloadFile(fileId) {
       const file = await call<{ file_path?: string }>('getFile', { file_id: fileId });

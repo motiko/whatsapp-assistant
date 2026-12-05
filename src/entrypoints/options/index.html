@@ -180,9 +180,19 @@
           video, voice note or document, for 3 days (longer than WhatsApp lets a message be deleted for everyone). When
           its sender deletes it, it is kept until you remove it here, and shown under its “This message was deleted”
           bubble (never in Chat Records). Messages deleted while WhatsApp Web was closed, view-once media and files over
-          40 MB can't be recovered. Nothing is sent anywhere.
+          40 MB can't be recovered. Nothing is sent anywhere, unless you turn on sending them to Telegram below.
         </p>
         <p class="note" id="keep-status"></p>
+        <label class="choice">
+          <input type="checkbox" id="forward-deleted" />
+          Send deleted messages to my Telegram chat
+        </label>
+        <p class="hint">
+          Each message deleted for everyone goes to the Telegram chat linked under Auto-translation, with its photo,
+          video, voice note or document, from this browser. Turn it on in one browser only (the one that is always
+          open), so each is sent once. Messages deleted more than a day ago are not sent.
+        </p>
+        <p class="note" id="forward-deleted-status"></p>
         <div class="row">
           <span class="note" id="keep-usage"></span>
           <button type="button" id="remove-all-recovered" class="link" hidden>Remove all</button>

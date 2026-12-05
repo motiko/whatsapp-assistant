@@ -8,7 +8,7 @@
  * `chrome.storage.local` (`recoveredKeysKey`), keys only, so the WhatsApp Web
  * content script knows which bubbles to fill in.
  */
-import { keepForMs, maxMediaBytes, type Deletion, type KeptMessage, type StoredMessage } from '../core/kept/kept-message';
+import { keepForMs, maxMediaBytes, type Deletion, type Forwarded, type KeptMessage, type StoredMessage } from '../core/kept/kept-message';
 
 export const recoveredKeysKey = 'keptMessages.recovered';
 /** Whether the Message Probe is working, for the options page: `{ ok: boolean, detail?: string, at: number }`. */
@@ -27,6 +27,8 @@ export interface KeptStore {
   add(seen: { message: KeptMessage; hasMedia: boolean; noMedia?: string }[]): Promise<string[]>;
   putMedia(key: string, blob: Blob): Promise<void>;
   mediaFailed(key: string, detail: string): Promise<void>;
+  /** Notes what of a Recovered Message was sent to Telegram. */
+  setForwarded(key: string, forwarded: Forwarded): Promise<void>;
   /** Marks kept messages deleted; resolves with how many it marked. */
   markDeleted(deletions: Deletion[]): Promise<number>;
   /** The Recovered Messages, newest deletion first, with their media. */
@@ -151,6 +153,10 @@ export function createKeptStore(
 
     async mediaFailed(key, detail) {
       await update(key, (message) => ({ ...message, mediaState: { failed: detail } }));
+    },
+
+    async setForwarded(key, forwarded) {
+      await update(key, (message) => ({ ...message, forwarded }));
     },
 
     async markDeleted(deletions) {

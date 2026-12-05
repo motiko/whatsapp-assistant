@@ -40,6 +40,14 @@ export interface StoredMessage extends KeptMessage {
   shownKey?: string;
   /** Its media's state: kept (its blob is stored apart), still to fetch, or why it couldn't be had. */
   mediaState?: 'kept' | 'pending' | { failed: string };
+  /** What of it was sent to Telegram, once deleted (see `deleted-forwarder.ts`). */
+  forwarded?: Forwarded;
+}
+
+/** A Recovered Message sent to Telegram: the message that says so, and whether its media followed. */
+export interface Forwarded {
+  messageId: number;
+  media: boolean;
 }
 
 /** A Kept Message deleted for everyone: when. */

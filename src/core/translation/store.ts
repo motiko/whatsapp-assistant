@@ -30,6 +30,12 @@ export interface TranslationSettings {
   telegramToken: string;
   /** The Telegram chat linked with a pairing code; the bot obeys no other. Empty for none. */
   telegramChatId: string;
+  /**
+   * Send Recovered Messages (deleted for everyone) to the linked Telegram
+   * chat. Per browser (this is `chrome.storage.local`): on in only one, so
+   * each is sent once.
+   */
+  forwardDeleted: boolean;
 }
 
 /** How voice notes are handled. */
@@ -55,6 +61,7 @@ export const defaultSettings: TranslationSettings = {
   voice: { playIfNeeded: true, forwardAudio: false },
   telegramToken: '',
   telegramChatId: '',
+  forwardDeleted: false,
 };
 
 /** A one-time code that links the Telegram chat it is sent from (see the Translation Bot). */
@@ -310,6 +317,7 @@ function readSettings(stored: unknown): TranslationSettings {
     voice: { playIfNeeded: flag('playIfNeeded'), forwardAudio: flag('forwardAudio') },
     telegramToken: text('telegramToken'),
     telegramChatId: text('telegramChatId'),
+    forwardDeleted: value.forwardDeleted === true,
   };
 }
 

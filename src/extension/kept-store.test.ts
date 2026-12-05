@@ -42,6 +42,16 @@ describe('Kept Messages', () => {
     expect(announced.at(-1)?.sort()).toEqual(['A', 'P']);
   });
 
+  test('remembers what of a Recovered Message was sent to Telegram', async () => {
+    const { store } = setup();
+    await store.add([{ message: text('A'), hasMedia: false }]);
+    await store.markDeleted([{ key: 'A', chatId: 'joy@c.us', at: now }]);
+
+    await store.setForwarded('A', { messageId: 7, media: false });
+
+    expect((await store.recovered())[0]).toMatchObject({ key: 'A', forwarded: { messageId: 7, media: false } });
+  });
+
   test("a message replaced by a placeholder with its own key is shown under the placeholder's key", async () => {
     const { store, announced } = setup();
     await store.add([{ message: text('ORIGINAL'), hasMedia: false }]);

@@ -6,6 +6,7 @@
  */
 import { typeLabel } from '../../core/kept/kept-message';
 import { createSettingsStore } from '../../extension/settings';
+import { createTranslationStore, settingsStorageKey } from '../../core/translation/store';
 import { createKeptStore, probeStatusKey, recoveredKeysKey, type ProbeStatus, type Recovered } from '../../extension/kept-store';
 import { mediaElement, textOf } from '../../whatsapp-web/recovered-messages';
 
@@ -31,6 +32,23 @@ export function showRecoveredMessages(doc: Document): void {
     keep.checked = current.keepMessages;
   });
   keep.addEventListener('change', () => void settings.update({ keepMessages: keep.checked }));
+
+  // Sending them to Telegram: a setting of this browser only, next to the bot's (chrome.storage.local).
+  const forward = $<HTMLInputElement>('forward-deleted');
+  const forwardStatus = $('forward-deleted-status');
+  const translation = createTranslationStore(chrome.storage.local);
+  async function showForwarding() {
+    const { forwardDeleted, telegramToken, telegramChatId } = await translation.settings();
+    forward.checked = forwardDeleted;
+    const linked = Boolean(telegramToken && telegramChatId);
+    forwardStatus.className = forwardDeleted && !linked ? 'note warn' : 'note';
+    forwardStatus.textContent = !forwardDeleted ? '' : linked ? 'Sending deleted messages to Telegram from this browser.' : 'Link a Telegram chat under Auto-translation first: nothing is sent until then.';
+  }
+  forward.addEventListener('change', () => void translation.updateSettings({ forwardDeleted: forward.checked }));
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && settingsStorageKey in changes) void showForwarding();
+  });
+  void showForwarding();
 
   function showStatus(value: ProbeStatus | undefined) {
     status.className = 'note';
