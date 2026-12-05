@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { setAvatarsHidden } from './avatars';
+import { avatarKey, setHiddenAvatars } from './avatars';
 import { loadSnapshot } from './testing/load-snapshot';
 import groupChat from './fixtures/group-chat.html?raw';
 
@@ -13,66 +13,85 @@ const withoutImageRequests = groupChat.replace(
   `<head><meta http-equiv="Content-Security-Policy" content="img-src 'none'">`,
 );
 
-/**
- * Adds the avatars WhatsApp Web shows, as on the real page (2026-11): a
- * profile photo in the Chat list, a coloured placeholder in the Chat header,
- * and the older `data-icon` placeholder.
- */
-function addAvatars(doc: Document) {
-  const photo = doc.createElement('img');
-  photo.src = 'https://media-ber1-1.cdn.whatsapp.net/v/t61.24694-24/avatar.jpg';
-  doc.querySelector('#pane-side [role="row"]')!.prepend(photo);
-  const placeholder = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  placeholder.setAttribute('width', '48');
-  placeholder.setAttribute('height', '48');
-  placeholder.innerHTML = '<rect width="48" height="48" fill="var(--WDS-components-profile-photo-surface-green)"/>';
-  doc.querySelector('#main header')!.prepend(placeholder);
-  const oldPlaceholder = doc.createElement('span');
-  oldPlaceholder.dataset.icon = 'default-group-refreshed';
-  doc.querySelector('#main header')!.prepend(oldPlaceholder);
-  return [photo, placeholder, oldPlaceholder];
+const photoUrl = (file: string, size: number) =>
+  `https://media-fra3-1.cdn.whatsapp.net/v/t61.24694-24/${file}?stp=dst-jpg_s${size}x${size}_tt6&ccb=11-4&oh=01_Q5Aa${size}&oe=6760&_nc_cat=1`;
+
+/** Adds a profile photo of `size` px, as WhatsApp Web shows one. */
+function addPhoto(container: Element, file: string, size = 49) {
+  const photo = container.ownerDocument.createElement('img');
+  photo.src = photoUrl(file, size);
+  photo.style.cssText = `width:${size}px;height:${size}px;display:block`;
+  container.prepend(photo);
+  return photo;
 }
 
-const visibility = (element: Element) => element.ownerDocument.defaultView!.getComputedStyle(element).visibility;
+/** Adds the big photo of contact info, which WhatsApp Web draws as an SVG `<image>` with an `xlink:href`. */
+function addContactInfoPhoto(doc: Document, file: string) {
+  const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '120');
+  svg.setAttribute('height', '120');
+  svg.style.cssText = 'position:fixed;right:40px;top:80px';
+  const image = doc.createElementNS('http://www.w3.org/2000/svg', 'image');
+  image.setAttribute('width', '120');
+  image.setAttribute('height', '120');
+  image.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', photoUrl(file, 640).replace(/stp=[^&]*&/, ''));
+  svg.append(image);
+  doc.body.append(svg);
+  return image;
+}
+
+/** The same person's photo in the Chat list, in the Chat header and in contact info, at other sizes; and someone else's. */
+function addPhotos(doc: Document) {
+  const listRow = doc.querySelector('#pane-side [role="row"]')!;
+  return {
+    inList: addPhoto(listRow, '123_456_n.jpg'),
+    inHeader: addPhoto(doc.querySelector('#main header')!, '123_456_n.jpg', 40),
+    inContactInfo: addContactInfoPhoto(doc, '123_456_n.jpg'),
+    someoneElse: addPhoto(listRow, '789_000_n.jpg'),
+  };
+}
+
+const opacity = (element: Element) => element.ownerDocument.defaultView!.getComputedStyle(element).opacity;
+
+describe('avatar keys', () => {
+  test('are the photo file name, the same at any size', async () => {
+    const doc = await loadSnapshot(withoutImageRequests);
+    const { inList, inHeader, inContactInfo } = addPhotos(doc);
+
+    expect([inList, inHeader, inContactInfo].map(avatarKey)).toEqual(['123_456_n.jpg', '123_456_n.jpg', '123_456_n.jpg']);
+  });
+});
 
 describe('hiding avatars', () => {
-  test('hides profile photos and placeholder avatars, keeping their space', async () => {
+  test('hides that photo everywhere, at every size, keeping its space; others stay', async () => {
     const doc = await loadSnapshot(withoutImageRequests);
-    const avatars = addAvatars(doc);
-    const widths = avatars.map((avatar) => avatar.getBoundingClientRect().width);
+    const { inList, inHeader, inContactInfo, someoneElse } = addPhotos(doc);
+    const widths = [inList, inHeader, inContactInfo].map((photo) => photo.getBoundingClientRect().width);
 
-    setAvatarsHidden(doc, true);
+    setHiddenAvatars(doc, ['123_456_n.jpg']);
 
-    expect(avatars.map(visibility)).toEqual(['hidden', 'hidden', 'hidden']);
-    expect(avatars.map((avatar) => avatar.getBoundingClientRect().width)).toEqual(widths);
+    expect([inList, inHeader, inContactInfo, someoneElse].map(opacity)).toEqual(['0', '0', '0', '1']);
+    expect([inList, inHeader, inContactInfo].map((photo) => photo.getBoundingClientRect().width)).toEqual(widths);
   });
 
-  test('also hides avatars WhatsApp Web adds afterwards', async () => {
+  test('also hides that photo where WhatsApp Web shows it afterwards', async () => {
     const doc = await loadSnapshot(withoutImageRequests);
-    setAvatarsHidden(doc, true);
+    setHiddenAvatars(doc, ['123_456_n.jpg']);
 
-    const avatars = addAvatars(doc);
+    const { inList } = addPhotos(doc);
 
-    expect(avatars.map(visibility)).toEqual(['hidden', 'hidden', 'hidden']);
+    expect(opacity(inList)).toBe('0');
   });
 
-  test('leaves message text and other icons alone', async () => {
+  test('shows them again when no longer hidden', async () => {
     const doc = await loadSnapshot(withoutImageRequests);
+    const { inList, someoneElse } = addPhotos(doc);
 
-    setAvatarsHidden(doc, true);
+    setHiddenAvatars(doc, ['123_456_n.jpg', '789_000_n.jpg']);
+    setHiddenAvatars(doc, ['789_000_n.jpg']);
+    expect([inList, someoneElse].map(opacity)).toEqual(['1', '0']);
 
-    expect(visibility(doc.querySelector('[data-pre-plain-text]')!)).toBe('visible');
-    expect(visibility(doc.querySelector('[data-icon="search"]')!)).toBe('visible');
-  });
-
-  test('shows them again when turned off, however often it was turned on', async () => {
-    const doc = await loadSnapshot(withoutImageRequests);
-    const avatars = addAvatars(doc);
-
-    setAvatarsHidden(doc, true);
-    setAvatarsHidden(doc, true);
-    setAvatarsHidden(doc, false);
-
-    expect(avatars.map(visibility)).toEqual(['visible', 'visible', 'visible']);
+    setHiddenAvatars(doc, []);
+    expect([inList, someoneElse].map(opacity)).toEqual(['1', '1']);
   });
 });

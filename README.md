@@ -131,15 +131,27 @@ The bar may stay a few seconds after the run. The toolbar icon still opens the p
    Band names the two records it connects. Overlap (repeated messages) is left alone. The panel says
    when this happens, and warns if the missed messages couldn't be recorded.
 
-## Hide avatars
+## Hide profile pics
 
-On the options page (right-click the toolbar icon > **Options**), under **WhatsApp Web**, tick
-**Hide avatars**. It applies to every open WhatsApp Web tab straight away and is kept across
-restarts. WhatsApp Web shows no avatars anywhere: profile photos and the placeholder icons
-for contacts, groups and communities without one, in the Chat list, Chat headers, next to group
-messages and elsewhere. Their space stays empty, so nothing moves. A Chat Record made while it is on
-has no avatars either, as it shows the page as WhatsApp Web displays it. The avatar selectors are not
-yet checked against the real page (see `src/whatsapp-web/selectors.ts`).
+Open a contact's or group's info on WhatsApp Web (click the Chat header) and choose **Hide Profile
+Pic**, just below **Add to favourites**: that person's (or group's) photo is hidden everywhere it
+appears (Chat list, Chat header, next to messages, contact info), at every size, in every open
+WhatsApp Web tab and, through Chrome sync, on your other computers; it stays hidden across restarts,
+also after they change it. Its space stays empty,
+so nothing moves. The same option, now **Show Profile Pic**, brings it back. The options page (right-click the toolbar icon > **Options**, under **WhatsApp
+Web**) says how many are hidden and can show them all again. A Chat Record made meanwhile shows them
+hidden too, as it shows the page as WhatsApp Web displays it.
+
+WhatsApp Web gives no contact id, so a person is known by the name it shows for them. Each photo seen
+next to that name (in the Chat list, a Chat header or contact info) is remembered by its file name and
+hidden, so a new photo is hidden as soon as it shows next to their name, and then everywhere, also
+next to their messages in groups. Two Chats with the same name in the Chat list teach nothing new;
+renaming a contact makes them a different person. Contacts without a photo get no option.
+
+Hidden profile pics are kept in `chrome.storage.sync`, so they follow you to every computer where you
+are signed in to Chrome with sync on (without sync they stay on this one). Chrome syncs them only
+between copies of the extension with the same id; an unpacked extension's id comes from the folder it
+was loaded from, so load it from the same path on each computer. Up to 5 photos are kept per person.
 
 ## Recover deleted messages
 
@@ -245,12 +257,15 @@ Tests sit at two seams (see the spec's Testing Decisions in
 - **Pending Continuations** (`src/extension/continuation-store.test.ts`): what is kept per Chat, and
   that only ids, days, times, the request and the failure reason are written, through an in-memory
   stand-in for `chrome.storage.session`.
-- **Hiding avatars** (`src/whatsapp-web/avatars.test.ts`): profile photos and placeholders, also
-  ones added later, are hidden without moving anything, other icons and text are not, and turning it
-  off shows them again; against the group Chat snapshot with avatars added (images blocked, so nothing
-  is fetched).
-- **Settings** (`src/extension/settings.test.ts`): defaults, changes and watching, through an
-  in-memory stand-in for `chrome.storage.local`.
+- **Hiding profile pics** (`src/whatsapp-web/avatars.test.ts`, `hidden-people.test.ts`): hiding a photo
+  hides it at every size (including contact info's SVG photo) and where it is added later, without
+  moving anything, and no other; Hide/Show Profile Pic sits after contact info's first option, hides
+  all of that person's photos, keeps hiding them after they change their photo, shows old and new
+  again, is added again each time the panel opens and is left out for a contact without a photo;
+  against the Chat snapshots with a Chat list row, header, message photo and contact info panel added
+  (images blocked, so nothing is fetched). Which new photos are learned (`settings.test.ts`).
+- **Settings** (`src/extension/settings.test.ts`): defaults, hiding and showing people, learning their photos, and watching,
+  moving older settings from `chrome.storage.local` to `chrome.storage.sync`, through in-memory stand-ins.
 - **Date Range fields** (`src/ui/date-range-fields.test.ts`): pickers, presets and validation,
   driven through the DOM with a fixed "today".
 - **Panel while recording** (`src/ui/record-panel.test.ts`): progress text, Cancel, the notice, the
@@ -292,10 +307,10 @@ Tests sit at two seams (see the spec's Testing Decisions in
 | `src/extension/` | Chrome-side pieces: the debugger Camera (`debugger-camera.ts`, hides own UI) and the background worker's capture sessions (`capture-sessions.ts`: attach, focus emulation, `Page.captureScreenshot`, detach), clipboard and download output, messages to the background worker, pending Continuations in session storage (`continuation-store.ts`), and auto-translation's background side (`translation-service.ts`: Telegram polling, reaching the WhatsApp Web tab) |
 | `src/ui/record-panel.ts` | Header button and panel, including progress, Cancel and the lock over WhatsApp Web while recording |
 | `src/ui/date-range-fields.ts` | The panel's From/To pickers, presets (including Full Chat) and validation |
-| `src/extension/settings.ts`, `src/entrypoints/options/` | Settings (Hide avatars) in `chrome.storage.local`, and the options page that sets them |
-| `src/whatsapp-web/avatars.ts` | Hiding or showing WhatsApp Web's avatars |
+| `src/extension/settings.ts`, `src/entrypoints/options/` | Settings (hidden profile pics, keeping deleted messages) in `chrome.storage.sync`, and the options page that sets them |
+| `src/whatsapp-web/hidden-people.ts`, `avatars.ts`, `contact-info.ts` | Hidden profile pics: hiding the chosen people's photos, learning their new ones by name, and the Hide/Show Profile Pic option in contact info |
 | `src/core/kept/`, `src/whatsapp-web/message-probe.ts`, `media-crypto.ts`, `recovered-messages.ts`, `src/extension/kept-store.ts`, `kept-service.ts`, `src/entrypoints/options/recovered.ts` | **Kept and Recovered Messages**: the Message Probe in WhatsApp Web's page world (its message store, media decryption), storing them in IndexedDB, showing Recovered Messages under their bubbles and on the options page |
-| `src/entrypoints/` | WXT entry points: content script (wiring), background worker (capture sessions, toolbar icon, auto-translation) and the options page (auto-translation settings and Hide avatars) |
+| `src/entrypoints/` | WXT entry points: content script (wiring), background worker (capture sessions, toolbar icon, auto-translation) and the options page (auto-translation settings and hidden profile pics) |
 
 ## Permissions and privacy
 
@@ -317,8 +332,9 @@ Tests sit at two seams (see the spec's Testing Decisions in
 - `clipboardWrite`: lets the content script put the PNG on the clipboard.
 - `storage`: `chrome.storage.session`, for pending Continuations (below). The background worker
   lets the content script use it (`setAccessLevel`). `chrome.storage.local` for the auto-translation
-  settings (including the bot token and LLM key, in the clear), the bot's state, and whether avatars
-  are hidden.
+  settings (including the bot token and LLM key, in the clear) and the bot's state.
+  `chrome.storage.sync` for whose profile pics are hidden (their names and photo file names), synced
+  through your Google account if Chrome sync is on.
 - No `downloads` permission: **Download** clicks a download link from the content script, which needs
   none. The cost is that the extension can't see where Chrome saved the file, so the confirmation
   names the file and your Downloads folder (if Chrome is set to ask where to save, it is wherever you

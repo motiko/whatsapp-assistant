@@ -160,11 +160,13 @@
       </section>
       <section class="card">
         <h2>WhatsApp Web</h2>
-        <label class="choice">
-          <input type="checkbox" id="hide-avatars" />
-          Hide avatars
-        </label>
-        <p class="hint">WhatsApp Web shows no profile photos anywhere, Chat Records included.</p>
+        <p class="hint">
+          On WhatsApp Web, open a contact's or group's info and choose <strong>Hide Profile Pic</strong> to
+          hide their profile pic everywhere, also after they change it, Chat Records included.
+          <strong>Show Profile Pic</strong> there brings it back.
+        </p>
+        <p id="hidden-avatars-count"></p>
+        <button type="button" id="show-all-avatars">Show all hidden profile pics</button>
       </section>
 
       <section class="card" id="deleted-messages">

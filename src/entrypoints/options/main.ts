@@ -510,13 +510,17 @@ void sttModels.load(false);
 void showDebugLog();
 showBotStatus((await chrome.storage.local.get(botStatusKey))[botStatusKey] as BotStatus | undefined);
 
-// WhatsApp Web settings (not auto-translation's): Hide avatars.
+// WhatsApp Web settings (not auto-translation's): people whose profile pics are hidden, hidden from WhatsApp Web itself.
 const pageSettings = createSettingsStore();
-const hideAvatars = $<HTMLInputElement>('hide-avatars');
+const hiddenAvatarsCount = $('hidden-avatars-count');
+const showAllAvatars = $<HTMLButtonElement>('show-all-avatars');
 pageSettings.watch((current) => {
-  hideAvatars.checked = current.hideAvatars;
+  const count = current.hiddenPeople.length;
+  hiddenAvatarsCount.textContent =
+    count === 0 ? 'No profile pics hidden.' : `Profile pics hidden for ${count} ${count === 1 ? 'person' : 'people'}.`;
+  showAllAvatars.disabled = count === 0;
 });
-hideAvatars.addEventListener('change', () => void pageSettings.update({ hideAvatars: hideAvatars.checked }));
+showAllAvatars.addEventListener('click', () => void pageSettings.update({ hiddenPeople: [] }));
 
 // Deleted messages: keeping them, and the Recovered Messages (docs/adr/0007).
 showRecoveredMessages(document);

@@ -117,24 +117,44 @@ export const selectors = {
   voiceAudioElement: 'audio[src^="blob:"], audio source[src^="blob:"]',
 
   /**
-   * Every avatar on the page: profile photos and the placeholders shown for
-   * Chats without one, in the Chat list, Chat headers, next to group
-   * messages, the nav rail and contact panels alike. Checked against the
-   * real page on 2026-11-27: photos come from `media-*.cdn.whatsapp.net`
-   * under the profile-picture path `/v/t61.24694-…` (formerly
-   * `pps.whatsapp.net`), and their wrapper draws a thin ring with `::after`;
-   * placeholders are SVGs filled with `--WDS-components-profile-photo-…`
-   * colours. The `data-icon` placeholders are the older markup.
+   * Where WhatsApp Web's profile photos come from: its media CDN
+   * (`media-<site>.cdn.whatsapp.net`, formerly `pps.whatsapp.net`) under the
+   * profile-picture path, followed by the photo's file name, with its size
+   * and signature in the query string. Photos sent in messages use other
+   * paths. The same file name appears at every size (checked against the
+   * real page, Dec 2026). Placeholder icons (no photo) are not avatars here:
+   * they look the same for everyone.
    */
-  avatar: [
-    'img[src*=".whatsapp.net/v/t61.24694-"]',
-    ':has(> img[src*=".whatsapp.net/v/t61.24694-"])::after',
-    'svg:has([fill*="--WDS-components-profile-photo-"])',
-    '[data-icon^="default-user"]',
-    '[data-icon^="default-contact"]',
-    '[data-icon^="default-group"]',
-    '[data-icon^="default-community"]',
-  ].join(', '),
+  avatarPhotoPath: '.whatsapp.net/v/t61.24694-24/',
+  /**
+   * A profile photo, wherever WhatsApp Web shows one: an `<img>` (Chat list,
+   * Chat headers, next to group messages) or an SVG `<image>` with an
+   * `xlink:href` (the big photo in contact and group info). Checked against
+   * the real page, Dec 2026.
+   */
+  avatarPhoto: 'img[src*=".whatsapp.net/v/t61.24694-24/"], image[*|href*=".whatsapp.net/v/t61.24694-24/"]',
+
+  /**
+   * Contact and group info: the panel (a `<section>` holding the big profile
+   * photo) and its options, "Add to favourites", "Block …" and the like, each
+   * a `role="button"` with a `data-testid` such as `li-favorite` or
+   * `li-block` (checked against the real page, Dec 2026).
+   */
+  contactInfoPanel: 'section',
+  contactInfoOption: 'section [role="button"][data-testid^="li-"]',
+  /** In contact info: the name of the person (or group) it is about, next to the big photo. */
+  contactInfoName: '[data-testid~="contact-info-subtitle"]',
+
+  /*
+   * Where a profile photo sits next to the name it belongs to, so a hidden
+   * person's new photo can be learned (checked against the real page, Dec 2026).
+   */
+  /** A Chat list row: its photo and its name (in the title of `chatListRowName`). */
+  chatListRowFrame: '#pane-side [data-testid="cell-frame-container"]',
+  chatListRowName: '[data-testid="cell-frame-title"] span[title]',
+  /** The open Chat's header: its photo and the Chat's name. */
+  chatHeaderAvatar: '#main header [data-testid="conversation-header-avatar"]',
+  chatHeaderName: '#main header [data-testid="conversation-info-header-chat-title"]',
 } as const;
 
 /**

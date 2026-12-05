@@ -21,8 +21,8 @@ import type { ReportAnswer } from '../core/translation/translation-bot';
 import { createAudioTap } from '../whatsapp-web/audio-probe';
 import { createDebuggerCamera } from '../extension/debugger-camera';
 import { createSettingsStore } from '../extension/settings';
-import { setAvatarsHidden } from '../whatsapp-web/avatars';
 import { hideFloatingControls } from '../whatsapp-web/overlays';
+import { keepPeopleHidden } from '../whatsapp-web/hidden-people';
 import { createRecordPanel, type CreateResult } from '../ui/record-panel';
 import { keepInChatHeader } from '../whatsapp-web/chat-header';
 import { createChatsPage } from '../whatsapp-web/chats-page';
@@ -115,10 +115,10 @@ export default defineContentScript({
     const recorder = createChatRecorder({ page, camera });
 
     const recovered = keepAndRecoverMessages();
-    createSettingsStore().watch((settings) => {
-      setAvatarsHidden(document, settings.hideAvatars);
-      recovered.setKeeping(settings.keepMessages);
-    });
+    const pageSettings = createSettingsStore();
+    pageSettings.watch((current) => recovered.setKeeping(current.keepMessages));
+    // Hidden profile pics: "Hide Profile Pic" in contact or group info (see src/whatsapp-web/hidden-people.ts).
+    keepPeopleHidden(document, pageSettings);
     keepInChatHeader(document, panel.button);
 
     // Auto-translation: watch the Translated Chats and send the Translation Bot's replies (see src/core/translation/).
