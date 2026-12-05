@@ -34,6 +34,13 @@ describe('reading a message from the store', () => {
     expect(readMessage(incoming('K1', { type: 'e2e_notification' }), chatName)).toBeUndefined();
   });
 
+  test("keeps the user's own messages too when asked (a testing switch), as sent by You", () => {
+    const own = incoming('K1', { id: { id: 'K1', fromMe: true, remote: 'joy@c.us' } });
+
+    expect(readMessage(own, chatName, { keepOwn: true })?.message).toMatchObject({ key: 'K1', sender: 'You', text: 'hello' });
+    expect(readMessage(incoming('K1', { type: 'e2e_notification', id: { id: 'K1', fromMe: true, remote: 'joy@c.us' } }), chatName, { keepOwn: true })).toBeUndefined();
+  });
+
   test("hands over a photo's media keys, with its caption", () => {
     const seen = readMessage(
       incoming('K2', { type: 'image', body: 'base64 thumbnail', caption: 'look', mimetype: 'image/jpeg', size: 1000, directPath: '/v/x?y', mediaKey: 'a2V5', filehash: 'aGFzaA==' }),

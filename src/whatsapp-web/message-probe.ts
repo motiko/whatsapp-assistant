@@ -92,18 +92,27 @@ function deletedAt(message: StoreMessage, now: number): number {
   return at > 1e12 ? at : at * 1000;
 }
 
-/** The Kept Message of an incoming message (undefined for the user's own, notifications, and messages without a key). */
-export function readMessage(message: StoreMessage, chatName: (chatId: string) => string | undefined): Seen | undefined {
+/**
+ * The Kept Message of an incoming message (undefined for notifications, messages without a key, and the user's
+ * own, unless `keepOwn`: a testing switch, so deleting a message can be tried out alone).
+ */
+export function readMessage(
+  message: StoreMessage,
+  chatName: (chatId: string) => string | undefined,
+  options: { keepOwn?: boolean } = {},
+): Seen | undefined {
   const key = message.id?.id;
   const type = message.type ?? '';
-  if (!key || !type || message.id?.fromMe || skippedTypes.includes(type)) return undefined;
+  const own = message.id?.fromMe === true;
+  if (!key || !type || (own && !options.keepOwn) || skippedTypes.includes(type)) return undefined;
   const chatId = idText(message.id?.remote);
-  const sender =
-    text(message.senderObj?.formattedName) ??
-    text(message.senderObj?.name) ??
-    text(message.notifyName) ??
-    text(message.senderObj?.pushname) ??
-    idText(message.author ?? message.from);
+  const sender = own
+    ? 'You'
+    : (text(message.senderObj?.formattedName) ??
+      text(message.senderObj?.name) ??
+      text(message.notifyName) ??
+      text(message.senderObj?.pushname) ??
+      idText(message.author ?? message.from));
   let body: string | undefined;
   if (type === 'chat' || type === 'vcard' || type === 'multi_vcard') body = text(message.body);
   else if (type === 'location') {
@@ -178,12 +187,14 @@ export function watchMessageStore(
     seen: (seen: Seen[]) => void;
     deleted: (deletions: Deletion[]) => void;
     now?: () => number;
+    /** Keep the user's own messages too (testing). */
+    keepOwn?: boolean;
   },
 ): StoreWatch {
   const now = options.now ?? Date.now;
   const read = (message: StoreMessage) => {
     try {
-      return readMessage(message, options.chatName);
+      return readMessage(message, options.chatName, { keepOwn: options.keepOwn === true });
     } catch {
       return undefined;
     }
@@ -290,7 +301,7 @@ export async function readCapped(response: Response, limit: number): Promise<Arr
   return out.buffer;
 }
 
-type Request = { kind: 'start'; id: number } | { kind: 'stop'; id: number } | { kind: 'media'; id: number; key: string };
+type Request = { kind: 'start'; id: number; keepOwn?: boolean } | { kind: 'stop'; id: number } | { kind: 'media'; id: number; key: string };
 
 /** Probe → content script, unasked. */
 type Event = { kind: 'seen'; seen: { message: KeptMessage; hasMedia: boolean; noMedia?: string }[] } | { kind: 'deleted'; deletions: Deletion[] };
@@ -320,7 +331,7 @@ export function installMessageProbe(win: Window & typeof globalThis): void {
     }
   }
 
-  function start(): string | undefined {
+  function start(keepOwn: boolean): string | undefined {
     if (watch) return undefined;
     const found = collections();
     const store = found?.Msg;
@@ -329,6 +340,7 @@ export function installMessageProbe(win: Window & typeof globalThis): void {
     }
     const chats = found.Chat;
     watch = watchMessageStore(store, {
+      keepOwn,
       chatName(chatId) {
         try {
           const chat = chats?.get(chatId) as { formattedTitle?: unknown; name?: unknown } | undefined;
@@ -369,7 +381,7 @@ export function installMessageProbe(win: Window & typeof globalThis): void {
     const answer = (body: Record<string, unknown>) => post({ id: request.id, ...body });
     switch (request.kind) {
       case 'start': {
-        const problem = start();
+        const problem = start(request.keepOwn === true);
         answer(problem ? { problem } : { started: true });
         return;
       }
@@ -392,8 +404,8 @@ type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never;
 
 /** The content script's side of the Message Probe. */
 export interface MessageTap {
-  /** Starts the probe; resolves with why it couldn't (WhatsApp Web not loaded yet, or changed), or undefined. */
-  start(): Promise<string | undefined>;
+  /** Starts the probe (keeping the user's own messages too, if `keepOwn`); resolves with why it couldn't (WhatsApp Web not loaded yet, or changed), or undefined. */
+  start(options?: { keepOwn?: boolean }): Promise<string | undefined>;
   stop(): Promise<void>;
   /** A message's media, downloaded and decrypted. */
   media(key: string): Promise<Blob>;
@@ -436,8 +448,8 @@ export function createMessageTap(
   }
 
   return {
-    async start() {
-      const answer = await ask({ kind: 'start' });
+    async start(options = {}) {
+      const answer = await ask({ kind: 'start', keepOwn: options.keepOwn === true });
       if (!answer) return 'the Message Probe in WhatsApp Web did not answer; reload WhatsApp Web';
       return answer.started ? undefined : String(answer.problem ?? 'the Message Probe did not start');
     },

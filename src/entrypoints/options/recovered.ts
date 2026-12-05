@@ -28,10 +28,13 @@ export function showRecoveredMessages(doc: Document): void {
   let urls: string[] = [];
   let shown: Recovered[] = [];
 
+  const keepOwn = $<HTMLInputElement>('keep-own-messages');
   settings.watch((current) => {
     keep.checked = current.keepMessages;
+    keepOwn.checked = current.keepOwnMessages;
   });
   keep.addEventListener('change', () => void settings.update({ keepMessages: keep.checked }));
+  keepOwn.addEventListener('change', () => void settings.update({ keepOwnMessages: keepOwn.checked }));
 
   // Sending them to Telegram: a setting of this browser only, next to the bot's (chrome.storage.local).
   const forward = $<HTMLInputElement>('forward-deleted');

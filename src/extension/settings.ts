@@ -10,6 +10,8 @@ export interface Settings {
   hiddenPeople: HiddenPerson[];
   /** Incoming messages are kept for 3 days, to recover the ones deleted for everyone (docs/adr/0007). */
   keepMessages: boolean;
+  /** Testing: keep the user's own messages too, so deleting one of them can be tried out (docs/adr/0007). */
+  keepOwnMessages: boolean;
 }
 
 /**
@@ -39,7 +41,7 @@ export interface NamedPhoto {
   inChatList?: boolean;
 }
 
-export const defaultSettings: Settings = { hiddenPeople: [], keepMessages: true };
+export const defaultSettings: Settings = { hiddenPeople: [], keepMessages: true, keepOwnMessages: false };
 
 /** Every photo of these people: the ones to hide. */
 export function hiddenPhotos(people: readonly HiddenPerson[]): string[] {
@@ -137,7 +139,7 @@ export function createSettingsStore(
 
 /** `stored` as Settings, with the default for anything missing or malformed. */
 function readSettings(stored: unknown): Settings {
-  const value = (typeof stored === 'object' && stored !== null ? stored : {}) as { hiddenPeople?: unknown; keepMessages?: unknown };
+  const value = (typeof stored === 'object' && stored !== null ? stored : {}) as { hiddenPeople?: unknown; keepMessages?: unknown; keepOwnMessages?: unknown };
   const people = Array.isArray(value.hiddenPeople) ? value.hiddenPeople : defaultSettings.hiddenPeople;
   return {
     hiddenPeople: people.flatMap((person: unknown) => {
@@ -146,5 +148,6 @@ function readSettings(stored: unknown): Settings {
       return [{ name, photos: keepNewest(photos.filter((photo): photo is string => typeof photo === 'string')) }];
     }),
     keepMessages: typeof value.keepMessages === 'boolean' ? value.keepMessages : defaultSettings.keepMessages,
+    keepOwnMessages: value.keepOwnMessages === true,
   };
 }

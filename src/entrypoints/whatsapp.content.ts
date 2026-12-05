@@ -116,7 +116,7 @@ export default defineContentScript({
 
     const recovered = keepAndRecoverMessages();
     const pageSettings = createSettingsStore();
-    pageSettings.watch((current) => recovered.setKeeping(current.keepMessages));
+    pageSettings.watch((current) => recovered.setKeeping(current.keepMessages, current.keepOwnMessages));
     // Hidden profile pics: "Hide Profile Pic" in contact or group info (see src/whatsapp-web/hidden-people.ts).
     keepPeopleHidden(document, pageSettings);
     keepInChatHeader(document, panel.button);
@@ -296,12 +296,13 @@ function keepAndRecoverMessages() {
   });
 
   let keeping = false;
+  let keepOwn = false;
   let retry: number | undefined;
   const status = (value: Omit<ProbeStatus, 'at'>) => void chrome.storage.local.set({ [probeStatusKey]: { ...value, at: Date.now() } });
   async function start() {
     window.clearTimeout(retry);
     if (!keeping) return;
-    const problem = await tap.start();
+    const problem = await tap.start({ keepOwn });
     if (!keeping) return;
     status(problem ? { ok: false, detail: problem } : { ok: true });
     // WhatsApp Web loads its message store some seconds after the page.
@@ -326,10 +327,14 @@ function keepAndRecoverMessages() {
   });
 
   return {
-    setKeeping(on: boolean) {
-      if (on === keeping) return;
+    /** Keeps messages while `on`, the user's own too if `own` (testing); a change of `own` restarts the probe. */
+    setKeeping(on: boolean, own = false) {
+      if (on === keeping && own === keepOwn) return;
+      const restart = on && keeping;
       keeping = on;
-      if (on) void start();
+      keepOwn = own;
+      if (restart) void tap.stop().then(() => start());
+      else if (on) void start();
       else {
         window.clearTimeout(retry);
         void tap.stop();

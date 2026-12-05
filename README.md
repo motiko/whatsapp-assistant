@@ -178,7 +178,7 @@ can show you what the deleted message said or sent (see
   the one that is always open (such as an always-on Mac), so each one arrives once; messages deleted
   over a day before are not sent.
 - Some messages can't be recovered: ones sent and deleted while WhatsApp Web was closed or before
-  this feature existed, your own messages, view-once media, and files over 40 MB (only their type is
+  this feature existed, your own messages (unless **Testing: keep my own messages too** is on), view-once media, and files over 40 MB (only their type is
   shown). A message's media can also be missing if WhatsApp's server no longer had it.
 - It reads WhatsApp Web's internal message store, so a WhatsApp Web update can break it. The
   options page then says "Not keeping messages" with the reason. Chat Records and auto-translation
